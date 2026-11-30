@@ -43,8 +43,30 @@ jobs:
           GIT_PASS: ${{ secrets.GIT_PASS }}
           GIT_REPO_BASE: ${{ secrets.GIT_REPO_BASE }}
           GIT_HOST: ${{ secrets.GIT_HOST }}
+          CLONE_MAX_ATTEMPTS: '5'
+          CLONE_RETRY_WAIT_SECONDS: '60'
         run: |
-          git clone -b main "https://${GIT_USER}:${GIT_PASS}@${GIT_HOST}/${GIT_REPO_BASE}/linkandroid-pro.git" code
+          # Retry the clone: large repos over flaky links die with
+          # "RPC failed; curl 18 transfer closed with outstanding read data remaining" / early EOF.
+          url="https://${GIT_USER}:${GIT_PASS}@${GIT_HOST}/${GIT_REPO_BASE}/linkandroid-pro.git"
+          attempt=1
+          while true; do
+            echo "git clone (attempt ${attempt}/${CLONE_MAX_ATTEMPTS})"
+            if git clone -b main "${url}" code; then
+              echo "git clone succeeded on attempt ${attempt}."
+              exit 0
+            fi
+            if [ "${attempt}" -ge "${CLONE_MAX_ATTEMPTS}" ]; then
+              echo "git clone failed ${attempt} times, giving up."
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            # Drop the half-written tree, otherwise the next clone fails with
+            # "destination path 'code' already exists and is not an empty directory".
+            rm -rf code
+            echo "git clone failed, retrying in ${CLONE_RETRY_WAIT_SECONDS}s (attempt ${attempt}/${CLONE_MAX_ATTEMPTS}) ..."
+            sleep "${CLONE_RETRY_WAIT_SECONDS}"
+          done
 
       - name: Git clone repo
         if: runner.os == 'Windows'
@@ -53,9 +75,32 @@ jobs:
           GIT_PASS: ${{ secrets.GIT_PASS }}
           GIT_REPO_BASE: ${{ secrets.GIT_REPO_BASE }}
           GIT_HOST: ${{ secrets.GIT_HOST }}
+          CLONE_MAX_ATTEMPTS: '5'
+          CLONE_RETRY_WAIT_SECONDS: '60'
         shell: pwsh
         run: |
-          git clone -b main "https://${env:GIT_USER}:${env:GIT_PASS}@${env:GIT_HOST}/${env:GIT_REPO_BASE}/linkandroid-pro.git" code
+          # Retry the clone: large repos over flaky links die with
+          # "RPC failed; curl 18 transfer closed with outstanding read data remaining" / early EOF.
+          $url = "https://${env:GIT_USER}:${env:GIT_PASS}@${env:GIT_HOST}/${env:GIT_REPO_BASE}/linkandroid-pro.git"
+          $maxAttempts = [int]$env:CLONE_MAX_ATTEMPTS
+          $waitSeconds = [int]$env:CLONE_RETRY_WAIT_SECONDS
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            Write-Host "git clone (attempt $attempt/$maxAttempts)"
+            git clone -b main $url code
+            if ($LASTEXITCODE -eq 0) {
+              Write-Host "git clone succeeded on attempt $attempt."
+              exit 0
+            }
+            if ($attempt -eq $maxAttempts) {
+              Write-Host "git clone failed $attempt times, giving up."
+              exit 1
+            }
+            # Drop the half-written tree, otherwise the next clone fails with
+            # "destination path 'code' already exists and is not an empty directory".
+            Remove-Item -Recurse -Force code -ErrorAction SilentlyContinue
+            Write-Host "git clone failed, retrying in $waitSeconds s (attempt $($attempt + 1)/$maxAttempts) ..."
+            Start-Sleep -Seconds $waitSeconds
+          }
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
