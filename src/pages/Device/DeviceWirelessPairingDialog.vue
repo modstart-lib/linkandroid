@@ -21,6 +21,28 @@ const emit = defineEmits({
     update: () => true,
 })
 
+/**
+ * Random mDNS instance name per QR code. The phone advertises its pairing service
+ * under this name after scanning, which lets us ignore every other pairing service
+ * on the network (e.g. the phone's own "pair with code" server).
+ */
+const randomServiceName = () => {
+    const chars = '0123456789abcdefghijklmnopqrstuvwxyz'
+    let suffix = ''
+    for (let i = 0; i < 10; i++) {
+        suffix += chars[Math.floor(Math.random() * chars.length)]
+    }
+    return `adbqr-${suffix}`
+}
+
+/** adb masks every pairing failure as "protocol fault (couldn't read status message)". */
+const pairingErrorText = (error?: string) => {
+    if (!error) return t('device.pairingFailed')
+    if (/protocol fault/i.test(error)) return t('device.pairingFailedHint')
+    if (/timed out/i.test(error)) return t('device.pairingTimeout')
+    return error
+}
+
 const show = async () => {
     visible.value = true
     await startPairingService()
@@ -46,8 +68,11 @@ const startPairingService = async () => {
         const password = Math.floor(100000 + Math.random() * 900000).toString()
         pairingCode.value = password
 
+        // 二维码里的服务名必须与手机扫码后广播的 mDNS 服务名一致
+        const serviceName = randomServiceName()
+
         // 使用 escrcpy 格式的二维码
-        const qrData = `WIFI:T:ADB;S:ADBQR-connectPhoneOverWifi;P:${password};;`
+        const qrData = `WIFI:T:ADB;S:${serviceName};P:${password};;`
 
         qrcodeUrl.value = await QRCode.toDataURL(qrData, {
             width: 400,
@@ -67,29 +92,36 @@ const startPairingService = async () => {
         pairingStatus.value = 'waiting'
         statusMessage.value = t('device.waitingScanQRCode')
 
-        console.log('Start scanning device...', password)
+        console.log('Start scanning device...', serviceName)
 
         try {
-            const result = await window.$mapi.adb.scannerConnect(password, (status: string, error?: string) => {
-                if (generation !== pairingGeneration) return
-                console.log('Pairing status update:', status, error)
-                if (status === 'pairing') {
-                    pairingStatus.value = 'pairing'
-                    statusMessage.value = t('device.pairingDevice')
-                } else if (status === 'connecting') {
-                    pairingStatus.value = 'connecting'
-                    statusMessage.value = t('device.connectingDevice')
-                } else if (status === 'connecting-fallback') {
-                    pairingStatus.value = 'connecting-fallback'
-                    statusMessage.value = t('device.connectingFallback')
-                } else if (status === 'connected') {
-                    pairingStatus.value = 'connected'
-                    statusMessage.value = t('device.deviceConnectSuccess')
-                } else if (status === 'error') {
-                    pairingStatus.value = 'error'
-                    statusMessage.value = error || t('device.pairingFailedShort')
-                }
-            })
+            const result = await window.$mapi.adb.scannerConnect(
+                password,
+                (status: string, error?: string) => {
+                    if (generation !== pairingGeneration) return
+                    console.log('Pairing status update:', status, error)
+                    if (status === 'scanning') {
+                        pairingStatus.value = 'waiting'
+                        statusMessage.value = t('device.waitingScanQRCode')
+                    } else if (status === 'pairing') {
+                        pairingStatus.value = 'pairing'
+                        statusMessage.value = t('device.pairingDevice')
+                    } else if (status === 'connecting') {
+                        pairingStatus.value = 'connecting'
+                        statusMessage.value = t('device.connectingDevice')
+                    } else if (status === 'connecting-fallback') {
+                        pairingStatus.value = 'connecting-fallback'
+                        statusMessage.value = t('device.connectingFallback')
+                    } else if (status === 'connected') {
+                        pairingStatus.value = 'connected'
+                        statusMessage.value = t('device.deviceConnectSuccess')
+                    } else if (status === 'error') {
+                        pairingStatus.value = 'error'
+                        statusMessage.value = pairingErrorText(error)
+                    }
+                },
+                serviceName,
+            )
 
             console.log('Pairing result:', result)
 
@@ -102,7 +134,7 @@ const startPairingService = async () => {
                     hide()
                 }, 1000)
             } else {
-                Dialog.tipError(t('device.pairingFailedWithError', {error: result.error}))
+                Dialog.tipError(t('device.pairingFailedWithError', {error: pairingErrorText(result.error)}))
             }
         } catch (connectError) {
             if (generation !== pairingGeneration) return
@@ -257,7 +289,7 @@ defineExpose({
                                             pairingStatus === 'connecting' ||
                                             pairingStatus === 'connecting-fallback',
                                         'text-green-600': pairingStatus === 'connected',
-                                        'text-red-600': pairingStatus === 'error',
+                                        'text-red-600 dark:text-red-400': pairingStatus === 'error',
                                     }"
                                 >
                                     {{ statusMessage }}

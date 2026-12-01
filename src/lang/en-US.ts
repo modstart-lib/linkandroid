@@ -415,6 +415,8 @@ const messages: Messages = {
     'device.preview.noScreenshot': 'No phone screenshot acquired',
     'device.testDevice': 'Test Device',
     'device.pairingFailedWithError': 'Pairing failed: {error}',
+    'device.pairingFailedHint':
+        "No pairing request received: tap 'Pair device with QR code' on the phone and scan the QR code on the left",
     'device.pairingInstructions': 'Instructions',
     'device.pairingNoteItem1': 'Ensure your phone and computer are on the same LAN',
     'device.pairingNoteItem2': 'Android 11 or higher is required',
@@ -447,7 +449,7 @@ const messages: Messages = {
     'device.qrcodeGenerateSuccess': 'QR code generated successfully',
     'device.qrcodePairingInstructions1': "Open 'Developer Options' on your phone",
     'device.qrcodePairingInstructions2': "Enable 'Wireless Debugging'",
-    'device.qrcodePairingInstructions3': "Tap 'Pair device with pairing code'",
+    'device.qrcodePairingInstructions3': "Tap 'Pair device with QR code'",
     'device.qrcodePairingInstructions4': 'Scan the QR code on the left to pair automatically',
     'device.qrcodePairingInstructions5': 'Device will connect automatically after successful pairing',
     'device.qrcodePairingNote1': 'Ensure phone and computer are on the same LAN',

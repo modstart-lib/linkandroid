@@ -468,6 +468,7 @@ type DefsMapi = {
         scannerConnect: (
             password: string,
             onStatus?: (status: string, error?: string) => void,
+            serviceName?: string,
         ) => Promise<{
             success: boolean
             device?: any

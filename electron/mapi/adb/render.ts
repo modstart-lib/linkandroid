@@ -383,7 +383,11 @@ const pair = async (
     return controller
 }
 
-const scannerConnect = async (password: string, onStatus?: (status: string, error?: string) => void) => {
+const scannerConnect = async (
+    password: string,
+    onStatus?: (status: string, error?: string) => void,
+    serviceName?: string,
+) => {
     // 生成唯一的回调 ID
     const callbackId = Math.random().toString(36).substring(2)
     activeScannerCallbackId = callbackId
@@ -407,7 +411,7 @@ const scannerConnect = async (password: string, onStatus?: (status: string, erro
 
     try {
         console.log('[Render] Calling Main process adb:scannerConnect')
-        const result = await ipcRenderer.invoke('adb:scannerConnect', password, callbackId)
+        const result = await ipcRenderer.invoke('adb:scannerConnect', password, callbackId, serviceName)
         console.log('[Render] Result received:', result)
 
         // 等待一小段时间确保所有状态消息都已接收

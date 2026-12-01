@@ -42,11 +42,16 @@ class DeviceScanner {
     private bonjour: any = null
     private scanner: any = null
 
-    startScanning(type: string, callback: (device: DeviceData) => void) {
+    /**
+     * @param expectedName Only accept the mDNS instance name we published in the QR code.
+     *   The phone advertises its own "pair with code" server with another name on the
+     *   same network, pairing with that one always fails.
+     */
+    startScanning(type: string, callback: (device: DeviceData) => void, expectedName?: string) {
         console.log('[Main] DeviceScanner.startScanning 初始化 Bonjour...')
         this.bonjour = new Bonjour()
 
-        console.log(`[Main] DeviceScanner.startScanning 开始查找服务类型: ${type}`)
+        console.log(`[Main] DeviceScanner.startScanning 开始查找服务类型: ${type}`, expectedName || '')
         this.scanner = this.bonjour.find({type}, (service: any) => {
             console.log(
                 '[Main] DeviceScanner 发现服务:',
@@ -58,6 +63,11 @@ class DeviceScanner {
                     host: service.host,
                 }),
             )
+
+            if (expectedName && service.name !== expectedName) {
+                console.log(`[Main] 跳过非本次二维码的配对服务: ${service.name}`)
+                return
+            }
 
             const device = this.fromMdnsService(service)
             if (device) {
@@ -119,7 +129,7 @@ class AdbScanner {
         this.dispose()
     }
 
-    async connect(window: BrowserWindow, callbackId: string, password: string) {
+    async connect(window: BrowserWindow, callbackId: string, password: string, serviceName?: string) {
         this.window = window
         this.callbackId = callbackId
 
@@ -131,9 +141,11 @@ class AdbScanner {
         this.isActive = true
 
         try {
-            console.log('[Main] 开始配对流程...')
+            console.log('[Main] 开始配对流程...', serviceName || '')
+            this.sendStatus('scanning')
+            const device = await this.scanForDevice(serviceName)
+
             this.sendStatus('pairing')
-            const device = await this.scanForDevice()
             await this.pairWithDevice(device, password)
 
             this.sendStatus('connecting')
@@ -173,7 +185,7 @@ class AdbScanner {
         }
     }
 
-    private async scanForDevice(): Promise<DeviceData> {
+    private async scanForDevice(serviceName?: string): Promise<DeviceData> {
         console.log('[Main] 开始扫描 mDNS 服务:', MDNS_CONFIG.PAIRING_TYPE, '和', MDNS_CONFIG.PAIRING_TYPE_ALT)
 
         // 同时启动一个通用扫描，看看能发现什么服务
@@ -228,11 +240,11 @@ class AdbScanner {
             }
 
             // 主扫描器
-            this.deviceScanner.startScanning(MDNS_CONFIG.PAIRING_TYPE, handleDeviceFound)
+            this.deviceScanner.startScanning(MDNS_CONFIG.PAIRING_TYPE, handleDeviceFound, serviceName)
 
             // 备用扫描器（使用标准格式）
             const altScanner = new DeviceScanner()
-            altScanner.startScanning(MDNS_CONFIG.PAIRING_TYPE_ALT, handleDeviceFound)
+            altScanner.startScanning(MDNS_CONFIG.PAIRING_TYPE_ALT, handleDeviceFound, serviceName)
         })
     }
 
@@ -367,8 +379,15 @@ class AdbScanner {
 }
 
 // IPC Handler
-ipcMain.handle('adb:scannerConnect', async (event, password: string, callbackId: string) => {
-    console.log('[Main] 收到 scannerConnect 请求, password:', password, 'callbackId:', callbackId)
+ipcMain.handle('adb:scannerConnect', async (event, password: string, callbackId: string, serviceName?: string) => {
+    console.log(
+        '[Main] 收到 scannerConnect 请求, password:',
+        password,
+        'callbackId:',
+        callbackId,
+        'serviceName:',
+        serviceName || '',
+    )
 
     try {
         const scanner = new AdbScanner()
@@ -385,7 +404,7 @@ ipcMain.handle('adb:scannerConnect', async (event, password: string, callbackId:
 
         console.log('[Main] 开始执行扫描连接...')
         activeScanners.set(callbackId, scanner)
-        return await scanner.connect(window, callbackId, password)
+        return await scanner.connect(window, callbackId, password, serviceName)
     } catch (error: any) {
         console.error('[Main] scannerConnect 处理失败:', error)
         return {success: false, error: error.message || String(error)}
