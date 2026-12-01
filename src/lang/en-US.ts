@@ -460,6 +460,7 @@ const messages: Messages = {
     'device.record': 'Screen Record',
     'device.recordDuration': 'Recording Duration {time}',
     'device.recordFailed': 'Processing failed',
+    'device.recordFallback': 'Using the built-in recorder',
     'device.recordFormat': 'Format',
     'device.recordFormatGif': 'GIF',
     'device.recordFormatMp4': 'MP4',

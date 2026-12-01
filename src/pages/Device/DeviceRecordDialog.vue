@@ -27,6 +27,7 @@ const recordData = ref({
         fps: 10,
     },
     errorMessage: '',
+    fallbackUsed: false,
 } as {
     status: 'idle' | 'recording' | 'converting' | 'done' | 'fail'
     format: 'mp4' | 'gif'
@@ -47,6 +48,7 @@ const recordData = ref({
         fps: number
     }
     errorMessage: string
+    fallbackUsed: boolean
 })
 const recordTime = computed(() => {
     return TimeUtil.secondsToTime(recordData.value.duration)
@@ -82,8 +84,12 @@ const doRecordStart = async () => {
     recordData.value.resultPath.mp4 = null
     recordData.value.resultPath.gif = null
     recordData.value.errorMessage = ''
+    recordData.value.fallbackUsed = false
     // console.log('doRecordStart.start')
+    // 降级录制的文件直接写在这个目录里，关闭弹窗时一并清理
+    recordData.value.localTempDir = await $mapi.file.tempDir()
     recordController = await $mapi.adb.screenrecord(device.value.id, {
+        localDir: recordData.value.localTempDir,
         progress: (type: string, data: any) => {
             if (type === 'success') {
                 recordData.value.limitReached = !!data?.limitReached
@@ -91,6 +97,13 @@ const doRecordStart = async () => {
                     $mapi.app.toast(t('device.recordLimitReached', {time: recordTimeLimit.value}))
                 }
                 doRecordProcess().then()
+            } else if (type === 'restart') {
+                // 手机自带的录屏命令不可用，已改用内置录制：文件写在电脑上，计时重新开始
+                recordData.value.devicePath = null
+                recordData.value.errorMessage = ''
+                recordData.value.fallbackUsed = true
+                recordData.value.startTimeInMs = Date.now()
+                recordData.value.duration = 0
             } else if (type === 'error') {
                 recordData.value.status = 'fail'
                 recordData.value.errorMessage = data?.message || ''
@@ -113,10 +126,17 @@ const doRecordStop = async () => {
 const doRecordProcess = async () => {
     recordData.value.status = 'converting'
     await sleep(1000)
-    recordData.value.localTempDir = await $mapi.file.tempDir()
-    const localTempMp4Path = recordData.value.localTempDir + '/record.mp4'
-    await $mapi.adb.filePull(device.value.id, recordData.value.devicePath as string, localTempMp4Path)
-    await $mapi.adb.fileDelete(device.value.id, recordData.value.devicePath as string)
+    if (!recordData.value.localTempDir) {
+        recordData.value.localTempDir = await $mapi.file.tempDir()
+    }
+    let localTempMp4Path = recordData.value.localTempDir + '/record.mp4'
+    if ('scrcpy' === recordController?.mode && recordController?.localPath) {
+        // 内置录制直接写在电脑上：跳过「从手机拉回」与「删手机文件」
+        localTempMp4Path = recordController.localPath
+    } else {
+        await $mapi.adb.filePull(device.value.id, recordData.value.devicePath as string, localTempMp4Path)
+        await $mapi.adb.fileDelete(device.value.id, recordData.value.devicePath as string)
+    }
     recordData.value.localTempMp4Path = localTempMp4Path
     const resultPath = recordData.value.localTempDir + '/result.' + recordData.value.format
     try {
@@ -307,6 +327,9 @@ defineExpose({
                             <div class="mr-2">
                                 <a-typography-text v-if="recordData.limitReached" type="warning" class="text-xs">
                                     {{ $t('device.recordLimitReached', {time: recordTimeLimit}) }}
+                                </a-typography-text>
+                                <a-typography-text v-if="recordData.fallbackUsed" type="secondary" class="text-xs ml-2">
+                                    {{ $t('device.recordFallback') }}
                                 </a-typography-text>
                             </div>
                             <div class="flex-grow">&nbsp;</div>

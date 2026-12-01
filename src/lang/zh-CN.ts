@@ -452,6 +452,7 @@ const messages: Messages = {
     'device.record': '录制屏幕',
     'device.recordDuration': '录制时长 {time}',
     'device.recordFailed': '处理失败',
+    'device.recordFallback': '已改用内置录制',
     'device.recordFormat': '格式',
     'device.recordFormatGif': 'GIF',
     'device.recordFormatMp4': 'MP4',

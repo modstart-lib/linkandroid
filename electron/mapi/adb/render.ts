@@ -4,8 +4,9 @@ import dayjs from 'dayjs'
 import {ipcRenderer} from 'electron'
 import fs from 'node:fs'
 import {resolveAdbBin} from '../../lib/env'
-import {FileUtil, TimeUtil} from '../../lib/util'
+import {FileUtil} from '../../lib/util'
 import {Apps} from '../app'
+import Record from './record'
 
 let client = null
 let activeScannerCallbackId: string | null = null
@@ -111,90 +112,9 @@ const screencap = async (deviceId: string) => {
     return await FileUtil.streamToBase64(fileStream)
 }
 
-const getDisplaySize = async (deviceId: string): Promise<{width: number; height: number} | null> => {
-    try {
-        const stdout = await adbShell(['shell', 'wm', 'size'], deviceId)
-        const match = stdout.toString().match(/Physical size:\s*(\d+)x(\d+)/)
-        if (match) {
-            return {width: parseInt(match[1]), height: parseInt(match[2])}
-        }
-    } catch (error) {
-        console.warn('screenrecord.getDisplaySize.error', error.message)
-    }
-    return null
-}
-
-// Android screenrecord stops a single clip at 180 seconds by default; pin the
-// value so the UI can tell the user the real limit instead of ending silently
-const SCREENRECORD_TIME_LIMIT = 180
-
-const screenrecord = async (
-    deviceId: string,
-    option?: {
-        progress: (type: 'error' | 'success', data: any) => {} | null
-    },
-) => {
-    option = option || ({} as any)
-    const startTimeInMs = Date.now()
-    const controller = {
-        stop: null as Function | null,
-        devicePath: null as string | null,
-        errorMessage: null as string | null,
-        timeLimit: SCREENRECORD_TIME_LIMIT,
-        stopRequested: false,
-        limitReached: false,
-    }
-    controller.devicePath = '/sdcard/LinkAndroid_screenshot_' + TimeUtil.timestampInMs() + '.mp4'
-
-    const screenrecordArgs = ['-s', deviceId, 'shell', 'screenrecord']
-
-    // Query device display size and pass explicit --size for encoder compatibility
-    const displaySize = await getDisplaySize(deviceId)
-    if (displaySize) {
-        // Ensure even dimensions (required by most encoders)
-        const w = displaySize.width % 2 === 0 ? displaySize.width : displaySize.width - 1
-        const h = displaySize.height % 2 === 0 ? displaySize.height : displaySize.height - 1
-        screenrecordArgs.push('--size', `${w}x${h}`)
-    }
-
-    // Explicit bit-rate for better encoder compatibility (4Mbps default)
-    screenrecordArgs.push('--bit-rate', '4000000')
-
-    // Explicit time limit so the recording length is known and can be reported
-    screenrecordArgs.push('--time-limit', String(SCREENRECORD_TIME_LIMIT))
-
-    screenrecordArgs.push(controller.devicePath)
-
-    const shellControl = await spawnShell(screenrecordArgs, {
-        stdout: (data) => {
-            // console.log('screenrecord.stdout', data)
-        },
-        stderr: (data) => {
-            // console.log('screenrecord.stderr', data)
-            if (data.includes('Encoder failed') || data.includes('err=-38')) {
-                controller.errorMessage = data.trim()
-            }
-        },
-        success: (data) => {
-            // console.log('screenrecord.success', data)
-            // Stopped by the device itself (time limit hit) instead of the user
-            if (!controller.stopRequested) {
-                const elapsedSeconds = Math.round((Date.now() - startTimeInMs) / 1000)
-                controller.limitReached = elapsedSeconds >= SCREENRECORD_TIME_LIMIT - 2
-            }
-            option.progress?.('success', {limitReached: controller.limitReached})
-        },
-        error: (err) => {
-            // console.log('screenrecord.error', err)
-            option.progress?.('error', {message: controller.errorMessage || err})
-        },
-    })
-    controller.stop = () => {
-        controller.stopRequested = true
-        shellControl.stop()
-    }
-    return controller
-}
+// Device screen recording lives in ./record: it picks the AOSP screenrecord
+// command and falls back to the bundled scrcpy recorder when a ROM drops it
+const screenrecord = Record.screenrecord
 
 const install = async (id: string, path: string) => {
     return (await getClient()).getDevice(id).install(path)
