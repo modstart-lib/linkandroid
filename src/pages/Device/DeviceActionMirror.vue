@@ -14,7 +14,8 @@ const doMirror = async () => {
     await deviceStore.doMirror(props.device)
 }
 const start = () => {
-    if (props.device.runtime?.mirrorController) {
+    // 进程已经结束的残留控制器不算在投屏，会自动清掉并重新拉起
+    if (deviceStore.isMirroring(props.device)) {
         Dialog.tipError(t('device.alreadyMirroring'))
         return
     }
@@ -27,9 +28,9 @@ defineExpose({
 
 <template>
     <a-tooltip :content="$t('device.mirrorToComputer')">
-        <a-button class="ml-1" :type="device.runtime?.mirrorController ? 'primary' : undefined" @click="doMirror()">
+        <a-button class="ml-1" :type="deviceStore.isMirroring(device) ? 'primary' : undefined" @click="doMirror()">
             <template #icon>
-                <i-mdi-cast :class="device.runtime?.mirrorController ? '' : 'text-gray-400'" />
+                <i-mdi-cast :class="deviceStore.isMirroring(device) ? '' : 'text-gray-400'" />
             </template>
         </a-button>
     </a-tooltip>

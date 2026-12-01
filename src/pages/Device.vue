@@ -205,7 +205,13 @@ onMounted(() => {
         const device = deviceStore.records.find((r) => r.id === deviceId)
         if (!device) return null
         const runtime = deviceStore.runtimeOf(device)
-        return {mirroring: !!runtime.mirrorController, appMirrors: runtime.appMirrors.map((m) => m.package)}
+        return {mirroring: deviceStore.isMirroring(device), appMirrors: runtime.appMirrors.map((m) => m.package)}
+    })
+    testActionSet('device.mirror.stopAll', (deviceId: string) => {
+        const device = deviceStore.records.find((r) => r.id === deviceId)
+        if (!device) return false
+        deviceStore.stopAllMirrors(device)
+        return true
     })
     testActionSet('device.shouldAutoMirror', async (deviceId: string) => {
         const device = deviceStore.records.find((r) => r.id === deviceId)
@@ -237,6 +243,7 @@ onUnmounted(() => {
     testActionUnset('device.mirrorArgs')
     testActionUnset('device.mirror.toggle')
     testActionUnset('device.mirror.state')
+    testActionUnset('device.mirror.stopAll')
     testActionUnset('device.shouldAutoMirror')
     testActionUnset('device.displayOverrideFormat')
     testActionUnset('device.mirrorAppArgs')

@@ -79,6 +79,9 @@ const autoMirrorInFlight = new Set<string>()
 const autoMirrorLastAttempt = new Map<string, number>()
 // 投屏进程正在启动：期间不能再启动同设备的预览进程，否则两个 scrcpy 抢手机编码器
 const mirrorStarting = new Set<string>()
+// 投屏启动中的并发保护：双击缩略图或「自动投屏 + 手动点击」会并发拉起两个 scrcpy，
+// 两个进程抢手机端编码器会把投屏连接一起拖断
+const mirrorLaunchInFlight = new Set<string>()
 // 预览进程本次启动的时间，用于判断是否稳定运行后重置失败计数
 const deviceManageStartedAt = new Map<string, number>()
 // refresh 单飞：adb watch / WebSocket 会并发触发 refresh，多次并发会导致状态反复翻转
@@ -86,6 +89,16 @@ let refreshChain: Promise<void> | null = null
 
 const shouldStartDeviceManage = (record: DeviceRecord) => {
     return !window.__TEST_MODE__ && !isSeedConnectedDevice(record)
+}
+
+// 控制器对应的进程是否仍在运行。旧控制器（或测试桩）没有 isRunning 时按仍在运行处理，
+// 避免把正在投屏的进程误判成已退出
+const isControllerRunning = (controller: ShellController | null | undefined): boolean => {
+    if (!controller) {
+        return false
+    }
+    const check = controller.isRunning
+    return typeof check === 'function' ? check.call(controller) : true
 }
 
 const createDeviceStatus = (record: DeviceRecord): ComputedRef<EnumDeviceStatus> => {
@@ -305,7 +318,8 @@ const hasActiveMirror = (deviceId: string) => {
         return true
     }
     const runtime = deviceRuntime.value?.get(deviceId)
-    return !!runtime && (!!runtime.mirrorController || (runtime.appMirrors?.length || 0) > 0)
+    // 进程已经结束但运行态还没清掉时不算在投屏，否则预览进程永远起不来
+    return !!runtime && (isControllerRunning(runtime.mirrorController) || (runtime.appMirrors?.length || 0) > 0)
 }
 // uptime：本次进程存活时长；稳定运行过一段时间才重置失败计数
 const scheduleDeviceManageRetry = (deviceId: string, uptime: number = 0) => {
@@ -580,6 +594,10 @@ export const deviceStore = defineStore('device', {
                         runtime.value.status = EnumDeviceStatus.DISCONNECTED
                         changed = true
 
+                        // 设备已经不可用：投屏 / 应用投屏 / 摄像头进程不可能继续工作，
+                        // 立即收尾并清空运行态，避免进程没退出或结束回调丢失时卡片一直显示「投屏中」
+                        this.stopAllMirrors(record)
+
                         // 停止 debug_manage
                         stopDeviceManage(record.id)
                     }
@@ -609,13 +627,8 @@ export const deviceStore = defineStore('device', {
             if (index === -1) {
                 return
             }
-            const runtime = deviceRuntime.value?.get(device.id)
-            if (runtime?.cameraController) {
-                try {
-                    runtime.cameraController.stop()
-                } catch (e) {}
-                runtime.cameraController = null
-            }
+            // 删除前先收尾投屏/摄像头进程，否则进程会变成孤儿继续占用手机端编码器
+            this.stopAllMirrors(device)
             deleteDeviceRuntime(device)
             this.records.splice(index, 1)
             await this.sync()
@@ -669,6 +682,10 @@ export const deviceStore = defineStore('device', {
                     deviceRuntime.value.delete(oldId)
                     deviceRuntime.value.set(newId, runtime)
                 }
+                // 运行态与状态都是按设备 id 取值的 computed，改了 id 必须重建；
+                // 否则卡片读到的还是旧 id 的空运行态（显示「连接中」、投屏状态永远是空闲）
+                record.status = createDeviceStatus(record)
+                record.runtime = getDeviceRuntime(record)
             }
 
             // 3. Migrate groups to the new id
@@ -755,6 +772,32 @@ export const deviceStore = defineStore('device', {
                 $mapi.power.stop()
             }
         },
+        // 停止并清空该设备的全部投屏进程（主投屏 / 应用投屏 / 摄像头）
+        stopAllMirrors(device: DeviceRecord) {
+            const runtime = getDeviceRuntime(device).value
+            const hasAny = !!(runtime.mirrorController || runtime.cameraController || runtime.appMirrors?.length)
+            if (!hasAny) {
+                return
+            }
+            const controllers: (ShellController | null)[] = [
+                runtime.mirrorController,
+                runtime.cameraController,
+                ...(runtime.appMirrors || []).map((m) => m.controller),
+            ]
+            runtime.mirrorController = null
+            runtime.cameraController = null
+            runtime.appMirrors = []
+            controllers.forEach((controller) => {
+                try {
+                    controller?.stop()
+                } catch (e) {}
+            })
+            this.releaseMirrorPower(device)
+        },
+        // 供界面判断是否真的在投屏：控制器还在但进程已经结束（结束回调丢失）的不算
+        isMirroring(device: DeviceRecord): boolean {
+            return isControllerRunning(getDeviceRuntime(device).value.mirrorController)
+        },
         // 供组件读取设备运行态（含主投屏与应用投屏列表）
         runtimeOf(device: DeviceRecord): DeviceRuntime {
             return getDeviceRuntime(device).value
@@ -764,16 +807,28 @@ export const deviceStore = defineStore('device', {
             if (runtime.value.status !== EnumDeviceStatus.CONNECTED) {
                 throw new Error('DeviceNotConnected')
             }
-            if (runtime.value.mirrorController) {
+            const existing = runtime.value.mirrorController
+            if (existing && isControllerRunning(existing)) {
                 try {
-                    runtime.value.mirrorController.stop()
+                    existing.stop()
                 } catch (e) {}
                 return
             }
+            // 进程已经结束（结束回调丢失 / 事件没送达）：先清掉残留状态再重新拉起，
+            // 否则卡片会一直显示「投屏中」，点缩略图只提示「已经在投屏中」
+            if (existing) {
+                runtime.value.mirrorController = null
+            }
+            if (mirrorLaunchInFlight.has(device.id)) {
+                return
+            }
+            mirrorLaunchInFlight.add(device.id)
             try {
                 runtime.value.mirrorController = await this.startMirror(device, {})
             } catch (error) {
                 Dialog.tipError(mapError(error))
+            } finally {
+                mirrorLaunchInFlight.delete(device.id)
             }
         },
         // 连接自动投屏的判定：单设备设置优先，未设置时回落全局默认
@@ -795,10 +850,18 @@ export const deviceStore = defineStore('device', {
                 return
             }
             const deviceId = device.id
-            if (autoMirrorInFlight.has(deviceId)) {
+            if (autoMirrorInFlight.has(deviceId) || mirrorLaunchInFlight.has(deviceId)) {
                 return
             }
-            if (getDeviceRuntime(device).value.mirrorController) {
+            // 进程已经结束但运行态没清掉时不算在投屏，否则自动投屏会被永久挡住
+            const clearStoppedMirror = () => {
+                const runtime = getDeviceRuntime(device).value
+                if (runtime.mirrorController && !isControllerRunning(runtime.mirrorController)) {
+                    runtime.mirrorController = null
+                }
+                return !!runtime.mirrorController
+            }
+            if (clearStoppedMirror()) {
                 return
             }
             // 掉线重连会连续触发 refresh，这里限频，避免反复拉起窗口、反复弹提示
@@ -808,12 +871,13 @@ export const deviceStore = defineStore('device', {
             }
             // 先占位再 await，否则两次并发调用会同时通过上面的检查
             autoMirrorInFlight.add(deviceId)
+            mirrorLaunchInFlight.add(deviceId)
             autoMirrorLastAttempt.set(deviceId, Date.now())
             try {
                 if (!(await this.shouldAutoMirror(device))) {
                     return
                 }
-                if (getDeviceRuntime(device).value.mirrorController) {
+                if (clearStoppedMirror()) {
                     return
                 }
                 if (!(await this.deviceOnline(deviceId))) {
@@ -824,6 +888,7 @@ export const deviceStore = defineStore('device', {
                 Dialog.tipError(mapError(error))
             } finally {
                 autoMirrorInFlight.delete(deviceId)
+                mirrorLaunchInFlight.delete(deviceId)
             }
         },
         // 启动一个投屏进程（主投屏 / 应用投屏共用），返回进程控制器
@@ -834,74 +899,76 @@ export const deviceStore = defineStore('device', {
             //（实测 OPPO Android 10 报 MediaCodec Error 0xfffffff4，并把投屏连接一起拖断），
             // 所以投屏期间停掉预览进程，预览改由投屏进程自己发送
             mirrorStarting.add(deviceId)
-            if (deviceControllers.has(deviceId)) {
-                await stopDeviceManage(deviceId)
-                // 等预览进程真正退出、释放手机端编码器后再启动投屏进程
-                await new Promise((resolve) => setTimeout(resolve, 300))
-            }
-            const args = await this.buildMirrorArgs(device, option)
-            const powerSaveBlock = await this.settingGet(device, 'powerSaveBlock', 'yes')
-
-            const appPackage = option?.appPackage || ''
-            let appLaunched = false
-            let active = true
-            let stoppedByUser = false
             const session: {controller: ShellController | null} = {controller: null}
-
-            // 虚拟屏投屏时，应用在关闭投屏后需要结束，避免残留在手机侧
-            const cleanupMirroredApp = async () => {
-                if (!appPackage || !appLaunched) return
-                try {
-                    await $mapi.adb.shell(device.id, `am force-stop ${appPackage}`)
-                } catch (e) {
-                    $mapi.log.error('Mirror.appForceStop', e as any)
-                }
-            }
-
-            // 投屏结束：清理运行态、结束被投屏应用、无其他投屏时恢复电脑休眠与预览进程
-            const onMirrorEnd = () => {
-                active = false
-                cleanupMirroredApp().then()
-                // 放到下一轮事件循环：调用方是在 startMirror 返回后才把 controller 写入运行态，
-                // 立即清理会被覆盖回「正在投屏」，导致按钮状态与窗口不一致
-                setTimeout(() => {
-                    const current = getDeviceRuntime(device).value
-                    // 运行态读到的是 Vue 响应式代理，必须取原始对象才能按引用比较；
-                    // 否则这里永远不相等，关闭投屏后 mirrorController 不被清空，
-                    // 卡片一直显示「投屏中」，再次点击只会停止已退出的进程
-                    if (appPackage) {
-                        current.appMirrors = current.appMirrors.filter((m) => m.package !== appPackage)
-                    } else if (toRaw(current.mirrorController) === session.controller) {
-                        current.mirrorController = null
-                    }
-                    this.releaseMirrorPower(device)
-                    // 设备仍在线且没有其他投屏时，恢复预览进程
-                    restoreDeviceManage(deviceId)
-                }, 0)
-            }
-
-            let successTimer: ReturnType<typeof setTimeout> | null = null
-            let successShown = false
-            let unauthorized = false
-            const MAX_MIRROR_LOG_LINES = 200
-            const logs: string[] = []
-            const pushLog = (prefix: string, data: string) => {
-                logs.push(prefix + data)
-                if (logs.length > MAX_MIRROR_LOG_LINES) {
-                    logs.splice(0, logs.length - MAX_MIRROR_LOG_LINES)
-                }
-            }
-            // 启动失败时展示完整日志；设备掉线不算失败，只轻提示
-            const showMirrorError = (msg: string) => {
-                if (unauthorized) {
-                    Dialog.alertError(t('device.mirrorUnauthorized'))
-                    return
-                }
-                const logText = logs.map((l) => l.replace(/^\[(stdout|stderr)\] /, '')).join('\n')
-                const detail = logText ? `\n\n<pre>${escapeHtml(logText)}</pre>` : ''
-                Dialog.alertError(t('device.mirrorFailed') + ` : <code>${escapeHtml(msg)}</code>${detail}`)
-            }
+            // 整个启动流程（含参数读取）都放在 try 里：任何一步抛异常也要关掉加载层、
+            // 清掉启动标记、恢复预览进程，否则会留下关不掉的遮罩且预览进程永不恢复
             try {
+                if (deviceControllers.has(deviceId)) {
+                    await stopDeviceManage(deviceId)
+                    // 等预览进程真正退出、释放手机端编码器后再启动投屏进程
+                    await new Promise((resolve) => setTimeout(resolve, 300))
+                }
+                const args = await this.buildMirrorArgs(device, option)
+                const powerSaveBlock = await this.settingGet(device, 'powerSaveBlock', 'yes')
+
+                const appPackage = option?.appPackage || ''
+                let appLaunched = false
+                let active = true
+                let stoppedByUser = false
+
+                // 虚拟屏投屏时，应用在关闭投屏后需要结束，避免残留在手机侧
+                const cleanupMirroredApp = async () => {
+                    if (!appPackage || !appLaunched) return
+                    try {
+                        await $mapi.adb.shell(device.id, `am force-stop ${appPackage}`)
+                    } catch (e) {
+                        $mapi.log.error('Mirror.appForceStop', e as any)
+                    }
+                }
+
+                // 投屏结束：清理运行态、结束被投屏应用、无其他投屏时恢复电脑休眠与预览进程
+                const onMirrorEnd = () => {
+                    active = false
+                    cleanupMirroredApp().then()
+                    // 放到下一轮事件循环：调用方是在 startMirror 返回后才把 controller 写入运行态，
+                    // 立即清理会被覆盖回「正在投屏」，导致按钮状态与窗口不一致
+                    setTimeout(() => {
+                        const current = getDeviceRuntime(device).value
+                        // 运行态读到的是 Vue 响应式代理，必须取原始对象才能按引用比较；
+                        // 否则这里永远不相等，关闭投屏后 mirrorController 不被清空，
+                        // 卡片一直显示「投屏中」，再次点击只会停止已退出的进程
+                        if (appPackage) {
+                            current.appMirrors = current.appMirrors.filter((m) => m.package !== appPackage)
+                        } else if (toRaw(current.mirrorController) === session.controller) {
+                            current.mirrorController = null
+                        }
+                        this.releaseMirrorPower(device)
+                        // 设备仍在线且没有其他投屏时，恢复预览进程
+                        restoreDeviceManage(deviceId)
+                    }, 0)
+                }
+
+                let successTimer: ReturnType<typeof setTimeout> | null = null
+                let successShown = false
+                let unauthorized = false
+                const MAX_MIRROR_LOG_LINES = 200
+                const logs: string[] = []
+                const pushLog = (prefix: string, data: string) => {
+                    logs.push(prefix + data)
+                    if (logs.length > MAX_MIRROR_LOG_LINES) {
+                        logs.splice(0, logs.length - MAX_MIRROR_LOG_LINES)
+                    }
+                }
+                // 启动失败时展示完整日志；设备掉线不算失败，只轻提示
+                const showMirrorError = (msg: string) => {
+                    if (unauthorized) {
+                        Dialog.alertError(t('device.mirrorUnauthorized'))
+                        return
+                    }
+                    const logText = logs.map((l) => l.replace(/^\[(stdout|stderr)\] /, '')).join('\n')
+                    const detail = logText ? `\n\n<pre>${escapeHtml(logText)}</pre>` : ''
+                    Dialog.alertError(t('device.mirrorFailed') + ` : <code>${escapeHtml(msg)}</code>${detail}`)
+                }
                 const controller = await $mapi.scrcpy.mirror(device.id, {
                     title: device.name as string,
                     args,
@@ -958,18 +1025,23 @@ export const deviceStore = defineStore('device', {
                     },
                 })
                 // 包一层 stop：用户主动停止（强杀会以非 0 退出码结束）时不弹错误
-                session.controller = {
+                const result: ShellController = {
                     ...controller,
                     stop: () => {
                         stoppedByUser = true
                         controller.stop()
                     },
                 }
-                // 根据用户设置决定是否阻止电脑休眠
+                session.controller = result
+                // 根据用户设置决定是否阻止电脑休眠（失败不影响投屏）
                 if (powerSaveBlock === 'yes') {
-                    $mapi.power.start('prevent-display-sleep')
+                    try {
+                        $mapi.power.start('prevent-display-sleep')
+                    } catch (error) {
+                        $mapi.log.error('Mirror.powerSave', error as any)
+                    }
                 }
-                return session.controller
+                return result
             } finally {
                 Dialog.loadingOff()
                 if (!session.controller) {

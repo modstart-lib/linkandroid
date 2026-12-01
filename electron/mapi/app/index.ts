@@ -92,6 +92,8 @@ const spawnShell = async (
     stop: () => void
     send: (data: any) => void
     result: () => Promise<string>
+    // 进程是否还在运行：调用方用它识别「进程已结束但运行态未清理」的残留控制器
+    isRunning: () => boolean
 }> => {
     option = Object.assign(
         {
@@ -243,6 +245,8 @@ const spawnShell = async (
                 watchEnd()
             })
         },
+        // 进程是否还在运行（exit / error 之后为 false），供界面识别残留控制器
+        isRunning: () => !end,
     }
 }
 

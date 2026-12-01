@@ -39,6 +39,8 @@ export type ShellController = {
     stop: () => void
     send: (data: string) => void
     result: () => Promise<string>
+    // 进程是否仍在运行（已结束的控制器可以用来识别残留的运行态）
+    isRunning?: () => boolean
 }
 
 export type DeviceRecord = {

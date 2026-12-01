@@ -88,6 +88,7 @@ type DefsMapi = {
             stop: () => void
             send: (data: any) => void
             result: () => Promise<string>
+            isRunning: () => boolean
         }>
         spawnBinary: (
             binary: string,
