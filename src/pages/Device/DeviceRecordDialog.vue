@@ -191,7 +191,15 @@ const doRecordDownload = async () => {
 }
 
 const doClose = async () => {
-    await $mapi.file.deletes(recordData.value.localTempDir as string)
+    // 录制失败时还没有临时目录，删除这一步出错也不能挡住关闭
+    const localTempDir = recordData.value.localTempDir
+    if (localTempDir) {
+        try {
+            await $mapi.file.deletes(localTempDir)
+        } catch (e) {
+            console.warn('record.close.cleanup.fail', e)
+        }
+    }
     visible.value = false
 }
 
