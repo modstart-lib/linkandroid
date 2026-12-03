@@ -5,6 +5,7 @@ import {Dialog} from '../../lib/dialog'
 import {mapModelError, useModelStore} from '../../module/Model/store/model'
 import {useUserStore} from '../../store/modules/user'
 import ModelSelector from '../../module/Model/ModelSelector.vue'
+import {getModelLogo} from '../../module/Model/models'
 import LoginRequiredDialog from '../../components/common/LoginRequiredDialog.vue'
 import LLMRechargeDialog from '../../components/common/LLMRechargeDialog.vue'
 import {StorageUtil} from '../../lib/storage'
@@ -54,7 +55,6 @@ interface ChatMessage {
     timestamp: string
     session?: AgentSessionSnapshot
     parts?: AgentLivePart[]
-    live?: boolean
     /** Steps existed in OpenCode but could not be read back */
     stepsMissing?: boolean
 }
@@ -74,6 +74,14 @@ const llmRechargeDialog = ref<InstanceType<typeof LLMRechargeDialog> | null>(nul
 const modelStore = useModelStore()
 const selectedModel = ref<string>('')
 const bizKey = 'task.chat'
+
+/** Name and logo of the model answering right now, shown above the composer while it works. */
+const runningModel = computed(() => {
+    const [providerId, modelId] = (selectedModel.value || '|').split('|')
+    const provider = modelStore.providers.find((p) => p.id === providerId)
+    const model = provider?.data.models.find((m) => m.id === modelId)
+    return {logo: getModelLogo(model?.id || modelId), name: model?.label || model?.name || modelId || ''}
+})
 
 const sessions = ref<AgentSessionRecord[]>([])
 const activeSessionId = ref(0)
@@ -509,7 +517,6 @@ const sendPrompt = async (input: string, displayInput?: string) => {
     const clientId = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     currentClientId.value = clientId
     const liveMessage = addMessage('assistant', '')
-    liveMessage.live = true
     liveMessage.parts = []
     const unsubscribe = window.$mapi.opencodeAgent.onProgress((data) => {
         if (!data || data.clientId !== clientId) return
@@ -519,7 +526,6 @@ const sendPrompt = async (input: string, displayInput?: string) => {
         scrollToBottom()
     })
     const finishLive = (content: string, result?: any) => {
-        liveMessage.live = false
         liveMessage.content = content
         if (result?.messages?.length) {
             liveMessage.session = {
@@ -877,15 +883,6 @@ const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
                     >
                         {{ $t('chat.stepsUnavailable') }}
                     </div>
-                    <div v-if="msg.live" class="flex items-center gap-2 text-xs text-gray-400 mt-1">
-                        <span class="relative flex h-2 w-2">
-                            <span
-                                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[rgb(var(--primary-5))] opacity-75"
-                            ></span>
-                            <span class="relative inline-flex rounded-full h-2 w-2 bg-[var(--color-primary)]"></span>
-                        </span>
-                        <span>{{ $t('task.chatGenerating') }}</span>
-                    </div>
                     <a-button
                         v-if="msg.session"
                         type="text"
@@ -902,6 +899,15 @@ const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
         </div>
 
         <div class="shrink-0 px-3 pb-3 pt-2" @paste="addFromPaste">
+            <div
+                v-if="loading"
+                class="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-gray-100 px-2.5 py-1.5 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                data-testid="chat-thinking-status"
+            >
+                <a-avatar v-if="runningModel.logo" :image-url="runningModel.logo" :size="16" shape="square" />
+                <i-lucide-bot v-else class="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" aria-hidden="true" />
+                <span class="truncate">{{ $t('agentStatus.thinking', {model: runningModel.name}) }}</span>
+            </div>
             <ChatComposer
                 v-model="inputText"
                 :images="chatImages"

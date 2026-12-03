@@ -95,6 +95,10 @@ const buildEnv = () => {
     const sep = path.delimiter
     const env: Record<string, string> = {
         PYTHONPATH: [libPath(), sitePath()].join(sep),
+        // Windows defaults Python's stdout to the console code page (GBK/cp936),
+        // so writing UI XML that contains emoji raises UnicodeEncodeError and
+        // kills the task. Pin stdio to UTF-8; the app decodes child output that way.
+        PYTHONIOENCODING: 'utf-8',
     }
     // Windows resolves compiled-wheel DLLs through PATH, not sys.path.
     if (platformName() === 'win') {

@@ -30,7 +30,6 @@ declare module 'vue' {
     ILucideArrowUp: typeof import('~icons/lucide/arrow-up')['default']
     ILucideBookOpen: typeof import('~icons/lucide/book-open')['default']
     ILucideBot: typeof import('~icons/lucide/bot')['default']
-    ILucideBrain: typeof import('~icons/lucide/brain')['default']
     ILucideCamera: typeof import('~icons/lucide/camera')['default']
     ILucideCast: typeof import('~icons/lucide/cast')['default']
     ILucideCheck: typeof import('~icons/lucide/check')['default']

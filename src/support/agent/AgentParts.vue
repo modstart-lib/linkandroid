@@ -8,8 +8,8 @@ const props = defineProps<{
 }>()
 
 type ToolPart = Extract<AgentLivePart, {type: 'tool'}>
-type SinglePart = Extract<AgentLivePart, {type: 'reasoning' | 'text'}>
-type Block = {kind: 'single'; key: string; part: SinglePart} | {kind: 'tools'; key: string; parts: ToolPart[]}
+type TextPart = Extract<AgentLivePart, {type: 'text'}>
+type Block = {kind: 'text'; key: string; part: TextPart} | {kind: 'tools'; key: string; parts: ToolPart[]}
 
 const TOOL_LABELS: Record<string, string> = {
     device_list: 'agentParts.tool.deviceList',
@@ -49,8 +49,8 @@ const unknownSummary = computed(() => {
 const blocks = computed<Block[]>(() => {
     const result: Block[] = []
     for (const part of props.parts) {
-        // Images on user messages are rendered by the chat bubbles, not here.
-        if (part.type === 'image') continue
+        // Images belong to the chat bubbles, and the model's reasoning is not shown in the transcript.
+        if (part.type === 'image' || part.type === 'reasoning') continue
         if (part.type === 'tool') {
             if (!isKnownTool(part.name)) continue
             const last = result[result.length - 1]
@@ -60,7 +60,7 @@ const blocks = computed<Block[]>(() => {
                 result.push({kind: 'tools', key: `tools-${part.key}`, parts: [part]})
             }
         } else {
-            result.push({kind: 'single', key: part.key, part})
+            result.push({kind: 'text', key: part.key, part})
         }
     }
     return result
@@ -379,52 +379,7 @@ const inputEntries = (part: ToolPart) =>
                 </div>
             </div>
 
-            <template v-else>
-                <div v-if="block.part.type === 'reasoning'">
-                    <button
-                        type="button"
-                        class="group w-full flex items-center gap-1.5 pl-1.5 pr-2 py-1.5 rounded-md text-left text-xs hover:bg-gray-100/70 dark:hover:bg-gray-800/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-                        :aria-expanded="!!expanded[block.key]"
-                        @click="toggle(block.key)"
-                    >
-                        <span class="relative w-3.5 h-3.5 shrink-0">
-                            <span
-                                class="absolute inset-0 transition-opacity"
-                                :class="
-                                    expanded[block.key]
-                                        ? 'opacity-0'
-                                        : 'group-hover:opacity-0 group-focus-visible:opacity-0'
-                                "
-                            >
-                                <i-lucide-brain class="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
-                            </span>
-                            <i-lucide-chevron-right
-                                class="absolute inset-0 w-3.5 h-3.5 text-gray-400 transition-all"
-                                :class="
-                                    expanded[block.key]
-                                        ? 'opacity-100 rotate-90'
-                                        : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
-                                "
-                                aria-hidden="true"
-                            />
-                        </span>
-                        <span class="font-medium text-gray-700 dark:text-gray-200">{{
-                            $t('agentParts.thinking')
-                        }}</span>
-                        <span class="text-[11px] text-gray-400"
-                            >· {{ $t('agentParts.chars', {count: block.part.text.length}) }}</span
-                        >
-                        <span class="flex-1"></span>
-                    </button>
-                    <div
-                        v-if="expanded[block.key]"
-                        class="ml-[26px] mr-2 mb-2 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 px-3 py-2 text-xs text-gray-500 dark:text-gray-400 whitespace-pre-wrap max-h-40 overflow-auto"
-                    >
-                        {{ block.part.text }}
-                    </div>
-                </div>
-                <div v-else class="whitespace-pre-wrap pl-[26px] pr-2 text-sm">{{ block.part.text }}</div>
-            </template>
+            <div v-else class="whitespace-pre-wrap pl-[26px] pr-2 text-sm">{{ block.part.text }}</div>
         </template>
     </div>
 </template>

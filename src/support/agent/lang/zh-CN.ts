@@ -15,4 +15,5 @@ export default {
     'chatComposer.stop': '停止',
     'chatComposer.noClipboardImage': '剪贴板里没有图片',
     'chatComposer.imageFilter': '图片',
+    'agentStatus.thinking': '{model} 正在思考…',
 }

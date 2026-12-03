@@ -5,6 +5,7 @@ import {Dialog} from '../../lib/dialog'
 import {StorageUtil} from '../../lib/storage'
 import {testActionSet, testActionUnset} from '../../utils/test'
 import ModelSelector from '../../module/Model/ModelSelector.vue'
+import {getModelLogo} from '../../module/Model/models'
 import {useModelStore} from '../../module/Model/store/model'
 import VirtualList from '../../components/common/VirtualList.vue'
 import AgentParts from '../agent/AgentParts.vue'
@@ -34,7 +35,6 @@ type ChatItem = {
     content: string
     timestamp: string
     parts?: AgentLivePart[]
-    live?: boolean
     /** Steps existed in OpenCode but could not be read back */
     stepsMissing?: boolean
 }
@@ -80,6 +80,14 @@ const modelLacksVision = computed(() => {
     const provider = modelStore.providers.find((item) => item.id === providerId)
     const model = provider?.data.models.find((item) => item.id === modelId)
     return model?.caps?.vision === false
+})
+
+/** Name and logo of the model answering right now, shown above the composer while it works. */
+const runningModel = computed(() => {
+    const [providerId, modelId] = (selectedModel.value || '|').split('|')
+    const provider = modelStore.providers.find((item) => item.id === providerId)
+    const model = provider?.data.models.find((item) => item.id === modelId)
+    return {logo: getModelLogo(model?.id || modelId), name: model?.label || model?.name || modelId || ''}
 })
 
 const suggestions = computed(() => [
@@ -284,7 +292,6 @@ const doSendText = async (rawText: string) => {
         content: '',
         timestamp: startedAt,
         parts: [],
-        live: true,
     })
     items.value.push(liveItem)
     scrollToBottom()
@@ -315,7 +322,6 @@ const doSendText = async (rawText: string) => {
             business: 'ai-chat',
             businessId: '',
         })
-        liveItem.live = false
         liveItem.content = result.ok ? result.message : result.message || t('ai.chatFailed')
         scrollToBottom()
         if (result.opencodeSessionId && result.opencodeSessionId !== sessionRecord.value?.opencode_session_id) {
@@ -330,7 +336,6 @@ const doSendText = async (rawText: string) => {
         })
         emit('changed')
     } catch (error: any) {
-        liveItem.live = false
         liveItem.content = `Error: ${error?.message || error}`
     } finally {
         unsubscribe()
@@ -661,20 +666,6 @@ defineExpose({loadMessages, doSend})
                             >
                                 {{ $t('chat.stepsUnavailable') }}
                             </div>
-                            <div
-                                v-if="item.live"
-                                class="flex items-center gap-2 pl-[26px] pr-2 mt-1 text-xs text-gray-400"
-                            >
-                                <span class="relative flex h-2 w-2">
-                                    <span
-                                        class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[rgb(var(--primary-5))] opacity-75"
-                                    ></span>
-                                    <span
-                                        class="relative inline-flex rounded-full h-2 w-2 bg-[var(--color-primary)]"
-                                    ></span>
-                                </span>
-                                <span>{{ $t('task.chatGenerating') }}</span>
-                            </div>
                         </div>
                     </div>
                 </template>
@@ -697,6 +688,15 @@ defineExpose({loadMessages, doSend})
 
         <div class="shrink-0 px-3 pb-3 pt-2">
             <div class="mx-auto w-full max-w-[44rem]" @paste="addFromPaste">
+                <div
+                    v-if="loading"
+                    class="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-gray-100 px-2.5 py-1.5 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                    data-testid="chat-thinking-status"
+                >
+                    <a-avatar v-if="runningModel.logo" :image-url="runningModel.logo" :size="16" shape="square" />
+                    <i-lucide-bot v-else class="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" aria-hidden="true" />
+                    <span class="truncate">{{ $t('agentStatus.thinking', {model: runningModel.name}) }}</span>
+                </div>
                 <ChatComposer
                     ref="composerRef"
                     v-model="inputText"

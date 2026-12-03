@@ -15,4 +15,5 @@ export default {
     'chatComposer.stop': 'Stop',
     'chatComposer.noClipboardImage': 'No image in the clipboard',
     'chatComposer.imageFilter': 'Images',
+    'agentStatus.thinking': '{model} is thinking…',
 }
