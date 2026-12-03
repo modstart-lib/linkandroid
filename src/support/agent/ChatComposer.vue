@@ -49,6 +49,20 @@ const onSend = () => {
     emit('send')
 }
 
+/** True while an IME is composing, so Enter confirms the candidate instead of sending. */
+let composing = false
+const onCompositionStart = () => {
+    composing = true
+}
+const onCompositionEnd = () => {
+    composing = false
+}
+const onEnterKeydown = (event: KeyboardEvent) => {
+    if (composing || event.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    onSend()
+}
+
 const mimeOf = (name: string) => {
     const ext = name.split('.').pop()?.toLowerCase() || ''
     if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg'
@@ -127,7 +141,9 @@ const pasteImage = async () => {
             class="composer-input"
             :placeholder="placeholder"
             :auto-size="{minRows: 2, maxRows: 6}"
-            @keydown.enter.exact.prevent="onSend"
+            @keydown.enter.exact="onEnterKeydown"
+            @compositionstart="onCompositionStart"
+            @compositionend="onCompositionEnd"
         />
 
         <div class="mt-1.5 flex items-center gap-2">

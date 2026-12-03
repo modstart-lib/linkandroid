@@ -50,6 +50,8 @@ export const getTaskRuntime = async (deviceId: string, deviceIds?: string[]) => 
         env: {
             ...pyenvEnv,
             LINKANDROID_ADB_PATH: adbPath,
+            // adbutils (uiautomator2) reads this one; keep it on the same adb as the app.
+            ADBUTILS_ADB_PATH: adbPath,
             LINKANDROID_DEVICE_ID: deviceId,
             LINKANDROID_DEVICE_IDS: targetDeviceIds.join(','),
             ANDROID_DEVICE_ADDR: deviceId,

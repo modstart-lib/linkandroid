@@ -1,5 +1,5 @@
 /** Model injection shared by every agent profile. */
-import {t} from '../../config/lang'
+import {t} from '../../lib/i18n'
 import type {AgentProvider} from './types'
 
 export const PROVIDER_ID = 'linkandroid'

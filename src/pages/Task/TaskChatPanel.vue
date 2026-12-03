@@ -33,6 +33,7 @@ import {
     loadAgentSession,
     updateAgentSession,
 } from '../../support/agent/agentSession'
+import {copyAgentSessionLog, loadAgentSessionLog, openAgentSessionLogDir} from '../../support/agent/agentLog'
 
 const props = defineProps<{
     currentCode: string
@@ -77,6 +78,10 @@ const bizKey = 'task.chat'
 const sessions = ref<AgentSessionRecord[]>([])
 const activeSessionId = ref(0)
 const activeRecord = () => sessions.value.find((item) => item.id === activeSessionId.value) || null
+/** OpenCode session id of the selected chat; empty before its first run */
+const activeOpencodeSessionId = computed(() => activeRecord()?.opencode_session_id || '')
+const doCopySessionLog = () => copyAgentSessionLog(activeOpencodeSessionId.value)
+const doOpenSessionLogDir = () => openAgentSessionLogDir(activeOpencodeSessionId.value)
 
 const resolveTestModelValue = (model: string) => {
     const findModel = (value: string) => {
@@ -131,6 +136,8 @@ onMounted(() => {
     }))
     testActionSet('task.chat.imageCount', () => chatImages.value.length)
     testActionSet('task.chat.addImage', (url: string) => addDataUrl(String(url || '')))
+    testActionSet('task.chat.logPath', () => loadAgentSessionLog(activeOpencodeSessionId.value))
+    testActionSet('task.chat.copyLog', () => doCopySessionLog())
     testActionSet('task.chat.seedSessionMessages', (arg: {sessionId: number; user: string; assistant: string}) =>
         insertAgentMessage({sessionId: Number(arg.sessionId), role: 'user', content: arg.user}).then(() =>
             insertAgentMessage({sessionId: Number(arg.sessionId), role: 'assistant', content: arg.assistant}),
@@ -743,6 +750,8 @@ onUnmounted(() => {
     testActionUnset('task.chat.seedSessionMessages')
     testActionUnset('task.chat.imageCount')
     testActionUnset('task.chat.addImage')
+    testActionUnset('task.chat.logPath')
+    testActionUnset('task.chat.copyLog')
 })
 
 const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
@@ -771,6 +780,7 @@ const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
         <TaskAgentSessionDialog ref="sessionDialog" />
         <div
             v-if="businessId"
+            data-testid="task-chat-header"
             class="shrink-0 flex items-center gap-1.5 px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800"
         >
             <a-select
@@ -805,6 +815,23 @@ const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
             >
                 <template #icon><i-lucide-trash-2 class="w-4 h-4" aria-hidden="true" /></template>
             </a-button>
+            <a-dropdown trigger="hover" position="br" class="ml-1">
+                <a-button
+                    type="text"
+                    data-testid="task-chat-log-copy"
+                    :title="$t('chat.logPath')"
+                    :aria-label="$t('chat.logPath')"
+                    @click="doCopySessionLog"
+                >
+                    <template #icon><i-lucide-copy class="w-4 h-4" aria-hidden="true" /></template>
+                </a-button>
+                <template #content>
+                    <a-doption data-testid="task-chat-log-open" @click="doOpenSessionLogDir">
+                        <template #icon><i-lucide-folder-open class="w-4 h-4" aria-hidden="true" /></template>
+                        {{ $t('chat.logDirOpen') }}
+                    </a-doption>
+                </template>
+            </a-dropdown>
         </div>
         <div
             v-else-if="!businessId"

@@ -128,6 +128,16 @@ function findCodesignIdentity() {
 }
 
 /**
+ * Local installs (make build-install, LINKANDROID_LOCAL_INSTALL=1) sign offline:
+ * `--timestamp=none` never contacts Apple's timestamp server, which is the slowest
+ * part of a build on a poor network. Normal packaging keeps the secure timestamp
+ * because notarization requires it.
+ */
+function timestampArgs() {
+  return process.env.LINKANDROID_LOCAL_INSTALL === "1" ? ["--timestamp=none"] : ["--timestamp"];
+}
+
+/**
  * Sign every .node binary while the app bundle is still unsealed (afterPack runs
  * before electron-builder codesigns). Re-signing them in afterSign would modify
  * sealed resources and make notarization fail with
@@ -149,7 +159,7 @@ function signNodeBinaries(context) {
   for (const file of nodeFiles) {
     const result = childProcess.spawnSync(
       "codesign",
-      ["--sign", identity, "--force", "--options", "runtime", "--timestamp", file],
+      ["--sign", identity, "--force", "--options", "runtime", ...timestampArgs(), file],
       {encoding: "utf8", timeout: 30000}
     );
     if (result.status === 0) {

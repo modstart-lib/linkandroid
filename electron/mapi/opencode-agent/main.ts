@@ -11,6 +11,7 @@ import {AppEnv} from '../env'
 import Pyenv from '../pyenv/main'
 import {resolveAdbBin} from '../../lib/env'
 import Log from '../log/main'
+import {sessionLogDir, sessionLogPath} from '../../agent/core/trace'
 
 type Pending = {
     resolve: (value: any) => void
@@ -303,6 +304,15 @@ export const OpenCodeAgent = {
         ipcMain.handle('opencodeAgent:sessionContext', async (event, input) =>
             request('sessionContext', input, event.sender),
         )
+        // Pure path lookup: the renderer can copy the trace path even while no worker runs.
+        ipcMain.handle('opencodeAgent:sessionLog', async (_event, input) => {
+            const dataRoot = AppEnv.dataRoot || process.cwd()
+            const sessionID = String(input?.opencodeSessionId || '').trim()
+            const dir = sessionLogDir(dataRoot)
+            if (!sessionID) return {path: '', dir, exists: false}
+            const file = sessionLogPath(dataRoot, sessionID)
+            return {path: file, dir, exists: fs.existsSync(file)}
+        })
     },
     destroy() {
         if (idleTimer) clearTimeout(idleTimer)

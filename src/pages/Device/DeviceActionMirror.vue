@@ -28,9 +28,13 @@ defineExpose({
 
 <template>
     <a-tooltip :content="$t('device.mirrorToComputer')">
-        <a-button class="ml-1" :type="deviceStore.isMirroring(device) ? 'primary' : undefined" @click="doMirror()">
+        <a-button
+            class="!h-10 !w-10 !p-0"
+            :type="deviceStore.isMirroring(device) ? 'primary' : undefined"
+            @click="doMirror()"
+        >
             <template #icon>
-                <i-mdi-cast :class="deviceStore.isMirroring(device) ? '' : 'text-gray-400'" />
+                <i-mdi-cast class="text-[18px]" :class="deviceStore.isMirroring(device) ? '' : 'text-gray-400'" />
             </template>
         </a-button>
     </a-tooltip>

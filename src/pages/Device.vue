@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref} from 'vue'
 import ListerTop from '../components/common/ListerTop.vue'
+import PageHeader from '../components/PageHeader.vue'
 import {t} from '../lang'
 import {Dialog} from '../lib/dialog'
 import {mapError} from '../lib/error'
@@ -51,6 +52,14 @@ const batchActionType = ref<string>('')
 
 const selectedCount = computed(() => selectedDeviceIds.value.size)
 
+/** 页头摘要：总数 + 已连接数，替代原来只有标题的空头部 */
+const deviceSummary = computed(() => {
+    const total = deviceStore.records.length
+    if (total === 0) return ''
+    const online = deviceStore.records.filter((r) => r.status === EnumDeviceStatus.CONNECTED).length
+    return t('device.summary', {total, online})
+})
+
 const isAllVisibleSelected = computed(() => {
     if (filterRecords.value.length === 0) return false
     return filterRecords.value.every((r) => selectedDeviceIds.value.has(r.id))
@@ -67,6 +76,11 @@ const toggleSelect = (deviceId: string) => {
     if (newSet.size === 0) {
         batchActionType.value = ''
     }
+}
+
+const doClearSelection = () => {
+    selectedDeviceIds.value = new Set()
+    batchActionType.value = ''
 }
 
 const doSelectAll = () => {
@@ -188,8 +202,14 @@ onMounted(() => {
     })
     testActionSet('device.toggleSelect', (deviceId: string) => toggleSelect(deviceId))
     testActionSet('device.selectAll', () => doSelectAll())
+    testActionSet('device.clearSelection', () => doClearSelection())
     testActionSet('device.batchAction', (action: string) => doBatchAction(action))
     testActionSet('device.getSelectedCount', () => selectedDeviceIds.value.size)
+    testActionSet('device.selectionState', () => ({
+        count: selectedCount.value,
+        visible: filterRecords.value.length,
+        barVisible: selectedCount.value > 0,
+    }))
     testActionSet('device.mirrorArgs', async (deviceId: string) => {
         const device = deviceStore.records.find((r) => r.id === deviceId)
         if (!device) return null
@@ -238,8 +258,10 @@ onUnmounted(() => {
     testActionUnset('device.filterByStatus')
     testActionUnset('device.toggleSelect')
     testActionUnset('device.selectAll')
+    testActionUnset('device.clearSelection')
     testActionUnset('device.batchAction')
     testActionUnset('device.getSelectedCount')
+    testActionUnset('device.selectionState')
     testActionUnset('device.mirrorArgs')
     testActionUnset('device.mirror.toggle')
     testActionUnset('device.mirror.state')
@@ -255,12 +277,15 @@ onUnmounted(() => {
         class="pb-device-container min-h-[calc(100vh-4rem)] relative select-none"
         :class="{'has-records': deviceStore.records.length > 0}"
     >
-        <div class="pb-header flex items-center bg-white p-6">
-            <div class="text-3xl font-bold flex-grow flex items-center gap-2">
+        <PageHeader
+            :title="$t('device.title')"
+            :subtitle="deviceSummary"
+            class="bg-white dark:bg-[var(--color-background)]"
+        >
+            <template #icon>
                 <i-lucide-smartphone />
-                {{ $t('device.title') }}
-            </div>
-        </div>
+            </template>
+        </PageHeader>
         <div class="px-6 pb-6">
             <ListerTop :loading="loading" @refresh="doRefresh">
                 <template v-if="deviceStore.records.length > 0">
@@ -297,39 +322,10 @@ onUnmounted(() => {
                         class="w-48"
                         allow-clear
                     />
-                    <!-- 批量操作 - 放在搜索设备后面 -->
-                    <a-dropdown @select="doBatchAction">
-                        <a-button :disabled="selectedDeviceIds.size === 0">
-                            <template #icon>
-                                <i-lucide-layers />
-                            </template>
-                            {{ $t('device.batchOperation', {count: selectedCount}) }}
-                        </a-button>
-                        <template #content>
-                            <a-doption value="install">
-                                <template #icon>
-                                    <i-lucide-package />
-                                </template>
-                                {{ $t('device.installApp') }}
-                            </a-doption>
-                            <a-doption value="mirror">
-                                <template #icon>
-                                    <i-lucide-monitor />
-                                </template>
-                                {{ $t('device.mirrorToComputer') }}
-                            </a-doption>
-                            <a-doption value="connect">
-                                <template #icon>
-                                    <i-lucide-link />
-                                </template>
-                                {{ $t('device.batchConnect') }}
-                            </a-doption>
-                        </template>
-                    </a-dropdown>
                 </template>
                 <template #actions>
                     <a-dropdown trigger="hover">
-                        <a-button>
+                        <a-button type="primary">
                             <template #icon>
                                 <i-lucide-link />
                             </template>
@@ -357,7 +353,7 @@ onUnmounted(() => {
                         </template>
                     </a-dropdown>
                     <a-dropdown trigger="hover">
-                        <a-button>
+                        <a-button :aria-label="$t('common.moreDetails')" :title="$t('common.moreDetails')">
                             <template #icon>
                                 <i-lucide-chevron-down />
                             </template>
@@ -391,9 +387,49 @@ onUnmounted(() => {
                     </a-dropdown>
                 </template>
             </ListerTop>
+            <!-- 选中设备后出现的批量操作条，避免 0 选中时占用工具栏位置 -->
+            <div
+                v-if="selectedCount > 0"
+                class="pb-selection-bar mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-solid border-[rgb(var(--primary-2))] bg-[rgb(var(--primary-1))] px-3 py-2"
+            >
+                <span class="text-sm font-medium">
+                    {{ $t('device.batchSelected', {count: selectedCount}) }}
+                </span>
+                <a-button type="text" class="!px-1" @click="doClearSelection">
+                    {{ $t('device.cancelSelection') }}
+                </a-button>
+                <a-dropdown class="ml-auto" @select="doBatchAction">
+                    <a-button type="primary">
+                        <template #icon>
+                            <i-lucide-layers />
+                        </template>
+                        {{ $t('device.batchOperation', {count: selectedCount}) }}
+                    </a-button>
+                    <template #content>
+                        <a-doption value="install">
+                            <template #icon>
+                                <i-lucide-package />
+                            </template>
+                            {{ $t('device.installApp') }}
+                        </a-doption>
+                        <a-doption value="mirror">
+                            <template #icon>
+                                <i-lucide-monitor />
+                            </template>
+                            {{ $t('device.mirrorToComputer') }}
+                        </a-doption>
+                        <a-doption value="connect">
+                            <template #icon>
+                                <i-lucide-link />
+                            </template>
+                            {{ $t('device.batchConnect') }}
+                        </a-doption>
+                    </template>
+                </a-dropdown>
+            </div>
             <DeviceEmpty v-if="!deviceStore.records.length" />
             <DeviceFilterEmpty v-else-if="!filterRecords.length" />
-            <div v-else class="pb-device-grid grid gap-1 grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+            <div v-else class="pb-device-grid grid gap-3 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]">
                 <div v-for="(r, rIndex) in filterRecords" :key="rIndex">
                     <DeviceItem
                         :record="r"

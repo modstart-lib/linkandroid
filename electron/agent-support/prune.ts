@@ -16,6 +16,7 @@ const OPENCODE_ID_BUSINESSES = new Set(['ai-chat', 'phone-chat'])
 export const pruneSessions = async (
     host: any,
     input: {
+        dataRoot?: string
         businesses: string[]
         validIds: string[]
         validOpenCodeIds: string[]
@@ -30,7 +31,7 @@ export const pruneSessions = async (
         .filter((session) => session.metadata?.business === KEEP_LATEST_BUSINESS)
         .sort((a, b) => Number(b.created || 0) - Number(a.created || 0))
     for (const session of generate.slice(Math.max(0, Number(input.keepGenerate) || 0))) {
-        if (await removeSession(host, session.id)) removed.push(session.id)
+        if (await removeSession(host, session.id, input.dataRoot)) removed.push(session.id)
     }
 
     const validIds = new Set(input.validIds || [])
@@ -47,7 +48,7 @@ export const pruneSessions = async (
         } else if (validIds.has(String(session.metadata?.businessId || ''))) {
             continue
         }
-        if (await removeSession(host, session.id)) removed.push(session.id)
+        if (await removeSession(host, session.id, input.dataRoot)) removed.push(session.id)
     }
     return {removed}
 }

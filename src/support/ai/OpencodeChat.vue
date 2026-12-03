@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, onUnmounted, reactive, ref, watch} from 'vue'
 import {t} from '../../lang'
 import {Dialog} from '../../lib/dialog'
 import {StorageUtil} from '../../lib/storage'
@@ -41,7 +41,9 @@ type ChatItem = {
 
 const props = defineProps<{
     deviceId: string
+    /** 0 = draft conversation, persisted on the first send */
     sessionId: number
+    createSession?: () => Promise<number>
 }>()
 
 const emit = defineEmits<{
@@ -82,8 +84,8 @@ const modelLacksVision = computed(() => {
 
 const suggestions = computed(() => [
     t('ai.suggestionSearch'),
-    t('ai.suggestionObserve'),
-    t('ai.suggestionScreenshot'),
+    t('ai.suggestionMessage'),
+    t('ai.suggestionNavigate'),
     t('ai.suggestionBrightness'),
 ])
 
@@ -166,9 +168,43 @@ const loadMessages = async () => {
     scrollToBottom()
 }
 
+/** id of the session this component created for a draft: promoting it must not reset the chat */
+let selfCreatedId = 0
+/** true while the draft session is being created, so the incoming sessionId is known to be ours */
+let creatingSession = false
+
+/** Draft chats only get a database row on the first send. */
+const ensureSessionId = async (): Promise<number> => {
+    if (props.sessionId) return props.sessionId
+    if (!props.createSession) return 0
+    creatingSession = true
+    try {
+        const id = Number(await props.createSession())
+        if (!id) return 0
+        selfCreatedId = id
+        return id
+    } finally {
+        creatingSession = false
+    }
+}
+
+/** Load the record only (OpenCode context id), without resetting the messages on screen. */
+const refreshSessionRecord = (sessionId: number) => {
+    void loadAgentSession(sessionId).then((record) => {
+        if (props.sessionId === sessionId) sessionRecord.value = record
+    })
+}
+
 watch(
     () => props.sessionId,
-    () => {
+    (value) => {
+        if (value && (creatingSession || value === selfCreatedId)) {
+            // The draft was just promoted to a real session: keep the in-flight conversation.
+            if (creatingSession) selfCreatedId = value
+            else selfCreatedId = 0
+            refreshSessionRecord(value)
+            return
+        }
         void loadMessages()
     },
     {immediate: true},
@@ -198,7 +234,7 @@ const doSendText = async (rawText: string) => {
         Dialog.tipError(t('ai.noModel'))
         return
     }
-    const sessionId = props.sessionId
+    const sessionId = await ensureSessionId()
     if (!sessionId) return
 
     const images = chatImages.value.map((image) => image.url)
@@ -241,14 +277,15 @@ const doSendText = async (rawText: string) => {
     clearImages()
     emit('changed')
     scrollToBottom()
-    const liveItem: ChatItem = {
+    // Reactive so progress writes below reach the list without a parent re-render.
+    const liveItem = reactive<ChatItem>({
         id: `live_${Date.now()}`,
         role: 'assistant',
         content: '',
         timestamp: startedAt,
         parts: [],
         live: true,
-    }
+    })
     items.value.push(liveItem)
     scrollToBottom()
 

@@ -8,8 +8,33 @@ import SettingShortcut from '../components/Setting/SettingShortcut.vue'
 import {t} from '../lang'
 
 import {testActionSet, testActionUnset} from '../utils/test'
+import IconBot from '~icons/lucide/bot'
+import IconCode from '~icons/lucide/code'
+import IconKeyboard from '~icons/lucide/keyboard'
+import IconPackage from '~icons/lucide/package'
+import IconSettings from '~icons/lucide/settings'
+import IconUser from '~icons/lucide/user'
 
 const activeTab = ref('basic')
+
+interface SettingTab {
+    key: string
+    labelKey: string
+    icon: any
+}
+
+const tabs: SettingTab[] = [
+    {key: 'basic', labelKey: 'page.setting.basic', icon: IconSettings},
+    
+    {key: 'python', labelKey: 'setting.python.tab', icon: IconPackage},
+    {key: 'shortcut', labelKey: 'page.setting.shortcut', icon: IconKeyboard},
+    {key: 'cli', labelKey: 'page.setting.cli', icon: IconCode},
+    {key: 'about', labelKey: 'page.setting.about', icon: IconUser},
+]
+
+const doSelectTab = (key: string) => {
+    activeTab.value = key
+}
 
 onMounted(() => {
     testActionSet('setting.ready', async () => {})
@@ -78,65 +103,35 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="flex select-none">
-        <div class="p-6 w-48 flex-shrink-0 border-r border-solid border-gray-100 dark:border-gray-800">
+        <div
+            class="p-6 w-48 flex-shrink-0 border-r border-solid border-gray-100 dark:border-gray-800"
+            role="tablist"
+            aria-orientation="vertical"
+        >
             <div
-                class="setting-tab p-2 rounded-lg mb-4 cursor-pointer"
-                :class="activeTab === 'basic' ? 'tab-active' : ''"
-                @click="activeTab = 'basic'"
+                v-for="tab in tabs"
+                :key="tab.key"
+                class="setting-tab p-2 rounded-lg mb-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-6))]"
+                :class="activeTab === tab.key ? 'tab-active' : ''"
+                :data-testid="`setting-tab-${tab.key}`"
+                role="tab"
+                tabindex="0"
+                :aria-selected="activeTab === tab.key"
+                @click="doSelectTab(tab.key)"
+                @keydown.enter.prevent="doSelectTab(tab.key)"
+                @keydown.space.prevent="doSelectTab(tab.key)"
             >
                 <div class="text-base flex items-center gap-2 whitespace-nowrap">
-                    <i-lucide-settings />
-                    {{ t('page.setting.basic') }}
-                </div>
-            </div>
-            
-            <div
-                class="setting-tab p-2 rounded-lg mb-4 cursor-pointer"
-                :class="activeTab === 'python' ? 'tab-active' : ''"
-                @click="activeTab = 'python'"
-            >
-                <div class="text-base flex items-center gap-2 whitespace-nowrap">
-                    <i-lucide-package />
-                    {{ t('setting.python.tab') }}
-                </div>
-            </div>
-            <div
-                class="setting-tab p-2 rounded-lg mb-4 cursor-pointer"
-                :class="activeTab === 'shortcut' ? 'tab-active' : ''"
-                @click="activeTab = 'shortcut'"
-                data-testid="setting-tab-shortcut"
-            >
-                <div class="text-base flex items-center gap-2 whitespace-nowrap">
-                    <i-lucide-keyboard />
-                    {{ t('page.setting.shortcut') }}
-                </div>
-            </div>
-            <div
-                class="setting-tab p-2 rounded-lg mb-4 cursor-pointer"
-                :class="activeTab === 'cli' ? 'tab-active' : ''"
-                @click="activeTab = 'cli'"
-            >
-                <div class="text-base flex items-center gap-2 whitespace-nowrap">
-                    <i-lucide-code />
-                    {{ t('page.setting.cli') }}
-                </div>
-            </div>
-            <div
-                class="setting-tab p-2 rounded-lg mb-4 cursor-pointer"
-                :class="activeTab === 'about' ? 'tab-active' : ''"
-                @click="activeTab = 'about'"
-            >
-                <div class="text-base flex items-center gap-2 whitespace-nowrap">
-                    <i-lucide-user />
-                    {{ t('page.setting.about') }}
+                    <component :is="tab.icon" aria-hidden="true" />
+                    {{ t(tab.labelKey) }}
                 </div>
             </div>
         </div>
         <div class="flex-grow overflow-y-auto" style="height: calc(100vh - var(--window-header-height))">
             <div v-show="activeTab === 'basic'">
                 <div class="p-6">
-                    <div class="text-2xl font-bold mb-6 flex items-center gap-2">
-                        <i-lucide-settings class="text-2xl" />
+                    <div class="text-3xl font-bold mb-6 flex items-center gap-2">
+                        <i-lucide-settings class="text-3xl" />
                         <span>{{ t('page.setting.basic') }}</span>
                     </div>
                     <SettingBasic />
@@ -145,8 +140,8 @@ onBeforeUnmount(() => {
             
             <div v-show="activeTab === 'python'">
                 <div class="p-6">
-                    <div class="text-2xl font-bold mb-6 flex items-center gap-2">
-                        <i-lucide-package class="text-2xl" />
+                    <div class="text-3xl font-bold mb-6 flex items-center gap-2">
+                        <i-lucide-package class="text-3xl" />
                         <span>{{ t('setting.python.tab') }}</span>
                     </div>
                     <SettingPython />
@@ -154,8 +149,8 @@ onBeforeUnmount(() => {
             </div>
             <div v-show="activeTab === 'shortcut'">
                 <div class="p-6">
-                    <div class="text-2xl font-bold mb-6 flex items-center gap-2">
-                        <i-lucide-keyboard class="text-2xl" />
+                    <div class="text-3xl font-bold mb-6 flex items-center gap-2">
+                        <i-lucide-keyboard class="text-3xl" />
                         <span>{{ t('page.setting.shortcut') }}</span>
                     </div>
                     <SettingShortcut />
@@ -163,8 +158,8 @@ onBeforeUnmount(() => {
             </div>
             <div v-show="activeTab === 'cli'">
                 <div class="p-6">
-                    <div class="text-2xl font-bold mb-6 flex items-center gap-2">
-                        <i-lucide-code class="text-2xl" />
+                    <div class="text-3xl font-bold mb-6 flex items-center gap-2">
+                        <i-lucide-code class="text-3xl" />
                         <span>{{ t('page.setting.cli') }}</span>
                     </div>
                     <SettingCli />
@@ -172,8 +167,8 @@ onBeforeUnmount(() => {
             </div>
             <div v-show="activeTab === 'about'">
                 <div class="p-6">
-                    <div class="text-2xl font-bold mb-6 flex items-center gap-2">
-                        <i-lucide-user class="text-2xl" />
+                    <div class="text-3xl font-bold mb-6 flex items-center gap-2">
+                        <i-lucide-user class="text-3xl" />
                         <span>{{ t('page.setting.about') }}</span>
                     </div>
                     <SettingAbout />

@@ -93,6 +93,19 @@ export const sessionContext = async (input: {opencodeSessionId: string}): Promis
     return ipcRenderer.invoke('opencodeAgent:sessionContext', input)
 }
 
+export type AgentSessionLog = {
+    /** jsonl file of this OpenCode session; empty until the session exists */
+    path: string
+    /** Directory holding every session trace */
+    dir: string
+    exists: boolean
+}
+
+/** Where the session's jsonl trace lives; pure path lookup, no worker roundtrip. */
+export const sessionLog = async (input: {opencodeSessionId?: string}): Promise<AgentSessionLog> => {
+    return ipcRenderer.invoke('opencodeAgent:sessionLog', input)
+}
+
 /** Stop the model turn that is currently running; the session stays usable. */
 export const interrupt = async (input: {clientId?: string} = {}): Promise<{ok: boolean}> => {
     return ipcRenderer.invoke('opencodeAgent:interrupt', input)
@@ -116,5 +129,6 @@ export default {
     sessionRemoveBusiness,
     sessionList,
     sessionContext,
+    sessionLog,
     onProgress,
 }

@@ -98,7 +98,8 @@
         "entitlements": "./entitlements.mac.plist",
         "extendInfo": {
             "NSDocumentsFolderUsageDescription": "Application requests access to the user's Documents folder.",
-            "NSAudioCaptureUsageDescription": "Application requests access to record system audio while capturing the screen."
+            "NSAudioCaptureUsageDescription": "Application requests access to record system audio while capturing the screen.",
+            "NSAppleMusicUsageDescription": "LinkAndroid never reads your music or media library. The system may still ask during media service startup; choosing Don't Allow does not affect any feature."
         },
         "type": "development",
         "darkModeSupport": true,

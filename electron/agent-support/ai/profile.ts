@@ -3,7 +3,7 @@
  * Conversation history lives in the OpenCode session; only a legacy session
  * without a stored id replays its messages on the first turn.
  */
-import {t} from '../../config/lang'
+import {t} from '../../lib/i18n'
 import {createDeviceBridge, type DeviceRuntime} from '../device/bridge'
 import {AI_DEVICE_TOOL_NAMES, registerDeviceTools, type AgentDeviceInfo} from '../device/tools'
 import {buildAiSystemPrompt} from './prompt'

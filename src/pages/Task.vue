@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref} from 'vue'
 import ListerTop from '../components/common/ListerTop.vue'
+import PageHeader from '../components/PageHeader.vue'
 import {t} from '../lang'
 import {Dialog} from '../lib/dialog'
 import {mapError} from '../lib/error'
@@ -36,12 +37,17 @@ const records = ref<TaskRecord[]>([])
 const loading = ref(false)
 const searchKeywords = ref('')
 
+/** 页头摘要：任务总数，空列表时不显示 */
+const taskSummary = computed(() => (records.value.length ? t('task.summary', {count: records.value.length}) : ''))
+
 
 const editorDialog = ref<InstanceType<typeof TaskEditorDialog> | null>(null)
 const runDialog = ref<InstanceType<typeof TaskRunDialog> | null>(null)
 const runLogDialog = ref<InstanceType<typeof TaskRunLogDialog> | null>(null)
 const historyDialog = ref<InstanceType<typeof TaskHistoryDialog> | null>(null)
 const historyMap = ref<Record<string, {unread: number; total: number; latestAt: string; latestSource: string}>>({})
+/** 每个任务最近一次运行的状态与时间，直接显示在卡片上 */
+const runMap = ref<Record<number, {status: string; at: string}>>({})
 const transfer = useTaskTransfer()
 
 const deviceStore = useDeviceStore()
@@ -66,11 +72,49 @@ const loadData = async () => {
     try {
         records.value = await window.$mapi.db.select(`SELECT * FROM task ORDER BY updated_at DESC`)
         historyMap.value = await window.$mapi.history.summaries().catch(() => ({}))
+        await loadLatestRuns()
     } catch (e) {
         Dialog.tipError(mapError(e))
     } finally {
         loading.value = false
     }
+}
+
+/** 取每个任务最近一条运行记录，卡片上直接给出「上次运行」结果 */
+const loadLatestRuns = async () => {
+    try {
+        const rows = await window.$mapi.db.select(
+            `SELECT r.task_id, r.status, COALESCE(r.finished_at, r.started_at, r.updated_at) AS at
+             FROM task_run r
+             JOIN (SELECT task_id, MAX(id) AS mid FROM task_run GROUP BY task_id) t ON t.mid = r.id`,
+        )
+        const next: Record<number, {status: string; at: string}> = {}
+        for (const row of rows || []) {
+            next[Number(row.task_id)] = {status: String(row.status || ''), at: String(row.at || '')}
+        }
+        runMap.value = next
+    } catch {
+        runMap.value = {}
+    }
+}
+
+const formatShortTime = (value: string) => {
+    const time = value ? new Date(value).getTime() : NaN
+    if (Number.isNaN(time)) return ''
+    return TimeUtil.format(time, 'MM-DD HH:mm')
+}
+
+const runStatusClass = (status: string) => {
+    if (status === 'success') return 'text-green-600 dark:text-green-400'
+    if (status === 'failed') return 'text-red-500 dark:text-red-400'
+    return 'text-amber-600 dark:text-amber-400'
+}
+
+const runStatusText = (status: string) => {
+    if (status === 'success') return t('task.statusSuccess')
+    if (status === 'failed') return t('task.statusFailed')
+    if (status === 'running') return t('task.statusRunning')
+    return t('task.statusPending')
 }
 
 const doRefresh = async () => {
@@ -252,6 +296,7 @@ onMounted(async () => {
     await loadData()
     
     testActionSet('task.refresh', () => doRefresh())
+    testActionSet('task.latestRuns', () => runMap.value)
     testActionSet('task.add', () => doAdd())
     testActionSet('task.copy', () => {
         if (records.value.length > 0) doCopy(records.value[0])
@@ -292,6 +337,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
     testActionUnset('task.refresh')
+    testActionUnset('task.latestRuns')
     testActionUnset('task.add')
     testActionUnset('task.copy')
     testActionUnset('task.exportTo')
@@ -313,13 +359,12 @@ onUnmounted(() => {
 
 <template>
     <div class="pb-task-container min-h-[calc(100vh-4rem)] relative select-none">
-        <div class="pb-header flex items-center p-4 sm:p-6">
-            <div class="text-3xl font-bold flex-grow flex items-center gap-2 whitespace-nowrap shrink-0">
+        <PageHeader :title="$t('task.title')" :subtitle="taskSummary">
+            <template #icon>
                 <i-lucide-workflow />
-                {{ $t('task.title') }}
-            </div>
+            </template>
             
-        </div>
+        </PageHeader>
         <div class="px-4 sm:px-6">
             <ListerTop v-if="records.length > 0" :loading="loading" @refresh="doRefresh">
                 <a-input-search
@@ -330,15 +375,17 @@ onUnmounted(() => {
                 />
                 
                 <template #actions>
-                    <a-button
-                        type="outline"
-                        status="danger"
-                        :aria-label="$t('task.clearAllRunRecordsAll')"
-                        :title="$t('task.clearAllRunRecordsAll')"
-                        @click="doClearAllRunRecords"
-                    >
-                        <template #icon><i-lucide-trash-2 /></template>
-                    </a-button>
+                    <a-dropdown trigger="hover">
+                        <a-button :aria-label="$t('common.more')" :title="$t('common.more')">
+                            <template #icon><i-lucide-ellipsis /></template>
+                        </a-button>
+                        <template #content>
+                            <a-doption @click="doClearAllRunRecords">
+                                <template #icon><i-lucide-trash-2 /></template>
+                                {{ $t('task.clearAllRunRecordsAll') }}
+                            </a-doption>
+                        </template>
+                    </a-dropdown>
                     <a-button
                         type="secondary"
                         data-testid="task-import"
@@ -392,7 +439,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Script cards -->
-            <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div v-else class="grid grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-4">
                 <div
                     v-for="r in filterRecords"
                     :key="r.id"
@@ -437,6 +484,18 @@ onUnmounted(() => {
                         <div class="text-xs text-gray-400 mt-2 flex items-center gap-3 flex-wrap">
                             <span class="whitespace-nowrap">{{ r.language?.toUpperCase() || 'PYTHON' }}</span>
                             <span class="whitespace-nowrap">{{ formatDateTime(r.updated_at) }}</span>
+                            <span
+                                v-if="runMap[r.id]"
+                                class="inline-flex items-center gap-1 whitespace-nowrap"
+                                :class="runStatusClass(runMap[r.id].status)"
+                                :title="$t('task.lastRunAt') + ' ' + formatDateTime(runMap[r.id].at)"
+                            >
+                                <i-lucide-circle-check v-if="runMap[r.id].status === 'success'" class="text-xs" />
+                                <i-lucide-circle-x v-else-if="runMap[r.id].status === 'failed'" class="text-xs" />
+                                <i-lucide-loader v-else class="text-xs" />
+                                {{ runStatusText(runMap[r.id].status) }}
+                                <span class="text-gray-400">{{ formatShortTime(runMap[r.id].at) }}</span>
+                            </span>
                             <span
                                 v-if="r.run_mode === 'scheduled' && r.cron_expression"
                                 class="text-orange-500 whitespace-nowrap"

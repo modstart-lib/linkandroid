@@ -1,7 +1,7 @@
 import {spawn, type ChildProcessWithoutNullStreams} from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import {t} from '../../config/lang'
+import {t} from '../../lib/i18n'
 
 /** Paths + env needed to talk to the device through the bundled Python runtime. */
 export type DeviceRuntime = {
@@ -52,13 +52,20 @@ def default_id():
     return DEFAULT_ID or (DEVICE_IDS[0] if DEVICE_IDS else "127.0.0.1")
 
 
+def as_device_id(value):
+    """A Device proxy must resolve to its id; str(Device) is a repr, not a serial."""
+    if isinstance(value, la.Device):
+        value = value.id
+    return str(value or "").strip()
+
+
 def target(device_id=None):
     """Device proxy for one phone; keeps la's global ids in sync.
 
     la changes only its global connection on switch, while the recovery and
     screenshot helpers read the global id, so both are set here.
     """
-    device_id = str(device_id or default_id()).strip()
+    device_id = as_device_id(device_id) or str(default_id()).strip()
     proxy = la.Device(device_id)
     raw = proxy.raw()
     _la_state._device = raw
@@ -68,7 +75,7 @@ def target(device_id=None):
 
 def reset(device_id=None):
     """Rebuild one phone's connection; fixes stale hierarchy dumps."""
-    device_id = str(device_id or default_id()).strip()
+    device_id = as_device_id(device_id) or str(default_id()).strip()
     try:
         previous = _la_state._device
         if previous is not None:
@@ -185,7 +192,7 @@ export const createDeviceBridge = (
                 LINKANDROID_DEVICE_ID: deviceId,
                 LINKANDROID_DEVICE_IDS: targets.join(','),
                 ANDROID_DEVICE_ADDR: deviceId,
-                ...(runtime.adbPath ? {LINKANDROID_ADB_PATH: runtime.adbPath} : {}),
+                ...(runtime.adbPath ? {LINKANDROID_ADB_PATH: runtime.adbPath, ADBUTILS_ADB_PATH: runtime.adbPath} : {}),
             },
         })
         child = proc

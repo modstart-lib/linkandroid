@@ -164,6 +164,8 @@ const buildTaskEnv = (task: {id: number; name: string}, deviceIds: string[]): Re
     }
     try {
         env.LINKANDROID_ADB_PATH = resolveAdbBin()
+        // adbutils (uiautomator2) reads this one; keep it on the same adb as the app.
+        env.ADBUTILS_ADB_PATH = env.LINKANDROID_ADB_PATH
     } catch {
         // adb binary unavailable — skip
     }

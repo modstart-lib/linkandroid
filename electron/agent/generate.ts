@@ -3,7 +3,7 @@
  * database but has no business record or UI entry; the store is trimmed by the
  * periodic maintenance job.
  */
-import {t} from '../config/lang'
+import {t} from '../lib/i18n'
 import {createProviderPlugin, loadSdk, MODEL_ID, PROVIDER_ID} from './core/provider'
 import {createAgentHost, closeHost, withTimeout} from './core/run'
 import {applySessionMeta, buildSessionMeta, openOrCreateSession, sessionTitle} from './core/session'

@@ -1,4 +1,4 @@
-import {t} from '../../config/lang'
+import {t} from '../../lib/i18n'
 import type {DeviceBridge} from './bridge'
 
 export type AgentDeviceInfo = {
@@ -178,7 +178,7 @@ export const registerDeviceTools = (
         execute: async (toolInput: any) =>
             execute(
                 toolInput,
-                (deviceExpr, batch) => {
+                (_deviceExpr, batch) => {
                     const detail = batch
                         ? [`print(_p + ${pyStr(`hint=${t('deviceTool.batchObserveHint')}`)})`]
                         : [
@@ -217,7 +217,7 @@ export const registerDeviceTools = (
                         "pkg = str(device.currentPackage() or '')",
                         'if len(xml) < 800 or (pkg and (\'package="%s"\' % pkg) not in xml):',
                         "    print(_p + 'stale_hierarchy=true, reconnecting...')",
-                        `    device = reset(${deviceExpr})`,
+                        '    device = reset(device.id)',
                         "    pkg = str(device.currentPackage() or '')",
                         '    try:',
                         "        xml = retry(lambda: device.dumpHierarchy()) or ''",
@@ -402,8 +402,8 @@ export const registerDeviceTools = (
         execute: async (toolInput: any) =>
             execute(
                 toolInput,
-                (deviceExpr) => [
-                    `device = reset(${deviceExpr})`,
+                () => [
+                    'device = reset(device.id)',
                     "print(_p + 'reconnect_ok=true')",
                     "print(_p + 'package=' + str(device.currentPackage()))",
                 ],

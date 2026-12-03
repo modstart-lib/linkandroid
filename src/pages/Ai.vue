@@ -8,8 +8,10 @@ import {useDeviceStore} from '../store/modules/device'
 import {EnumDeviceStatus} from '../types/Device'
 import OpencodeChat from '../support/ai/OpencodeChat.vue'
 import VirtualList from '../components/common/VirtualList.vue'
+import PageHeader from '../components/PageHeader.vue'
 import type {AgentSessionRecord} from '../support/agent/agentSession'
 import {createAgentSession, deleteAgentSession, listAgentSessions} from '../support/agent/agentSession'
+import {copyAgentSessionLog, loadAgentSessionLog, openAgentSessionLogDir} from '../support/agent/agentLog'
 
 type SessionRecord = AgentSessionRecord
 
@@ -23,6 +25,8 @@ const renameValue = ref('')
 const renameId = ref(0)
 /** Mobile only: the session list stays collapsed so the conversation gets the full height. */
 const mobileListOpen = ref(false)
+/** Remount the chat when switching sessions; promoting a draft keeps the same key. */
+const chatSeq = ref(0)
 
 const connectedDevices = computed(() =>
     deviceStore.records
@@ -34,6 +38,10 @@ const connectedDevices = computed(() =>
 )
 
 const activeSession = computed(() => sessions.value.find((item) => item.id === activeId.value) || null)
+/** OpenCode session id of the conversation on screen; empty for a draft */
+const activeOpencodeSessionId = computed(() => activeSession.value?.opencode_session_id || '')
+const doCopySessionLog = () => copyAgentSessionLog(activeOpencodeSessionId.value)
+const doOpenSessionLogDir = () => openAgentSessionLogDir(activeOpencodeSessionId.value)
 
 const filteredSessions = computed(() => {
     const keywords = searchKeywords.value.trim().toLowerCase()
@@ -85,9 +93,43 @@ const clearSearch = () => {
     searchKeywords.value = ''
 }
 
-const doSelectSession = (session: SessionRecord) => {
+const doSelectSession = async (session: SessionRecord) => {
+    if (session.id === activeId.value) {
+        mobileListOpen.value = false
+        return
+    }
+    await dropEmptyDraft()
     activeId.value = session.id
+    chatSeq.value++
     mobileListOpen.value = false
+}
+
+/** 草稿会话在第一次发送时落库；父组件不重挂载对话，避免打断正在进行的回复 */
+const ensureSession = async (): Promise<number> => {
+    const id = await createAgentSession({
+        business: 'ai-chat',
+        businessId: '',
+        deviceId: selectedDeviceId.value || '',
+    })
+    activeId.value = id
+    await loadSessions()
+    return id
+}
+
+/** 空草稿会话：没有任何消息就切换/离开时删掉，避免会话列表堆积空记录 */
+const dropEmptyDraft = async () => {
+    const sessionId = activeId.value
+    if (!sessionId) return
+    try {
+        // 以数据库真实消息数为准，列表里的 message_count 可能还没刷新
+        const row = await window.$mapi.db.first('SELECT COUNT(*) AS cnt FROM agent_chat_message WHERE session_id = ?', [
+            sessionId,
+        ])
+        if (Number(row?.cnt || 0) > 0) return
+        await deleteAgentSession(sessionId)
+    } catch {
+        // 清理失败不影响当前操作，下次进入页面会再清理
+    }
 }
 
 const loadSessions = async () => {
@@ -98,6 +140,7 @@ const loadSessions = async () => {
 }
 
 const doNewSession = async () => {
+    await dropEmptyDraft()
     const id = await createAgentSession({
         business: 'ai-chat',
         businessId: '',
@@ -105,14 +148,36 @@ const doNewSession = async () => {
     })
     await loadSessions()
     activeId.value = id
+    chatSeq.value++
     searchKeywords.value = ''
     mobileListOpen.value = false
     return id
 }
 
+/** 进入页面时清掉历史遗留的空草稿（上次退出、异常关闭留下的空会话） */
+const pruneEmptySessions = async () => {
+    try {
+        const rows = await window.$mapi.db.select(
+            `SELECT s.id AS id FROM agent_chat_session s
+             LEFT JOIN agent_chat_message m ON m.session_id = s.id
+             GROUP BY s.id HAVING COUNT(m.id) = 0`,
+        )
+        if (!rows?.length) return
+        for (const row of rows) {
+            await deleteAgentSession(Number(row.id)).catch(() => undefined)
+        }
+        await loadSessions()
+    } catch {
+        // 读取失败时保持原样，不影响进入页面
+    }
+}
+
 const removeSession = async (session: SessionRecord) => {
     await deleteAgentSession(session.id)
-    if (activeId.value === session.id) activeId.value = 0
+    if (activeId.value === session.id) {
+        activeId.value = 0
+        chatSeq.value++
+    }
     await loadSessions()
 }
 
@@ -167,9 +232,7 @@ watch(selectedDeviceId, async (value) => {
 onMounted(async () => {
     selectedDeviceId.value = connectedDevices.value[0]?.value || ''
     await loadSessions()
-    if (sessions.value.length === 0) {
-        await doNewSession()
-    }
+    await pruneEmptySessions()
     testActionSet('ai.session.list', () => sessions.value)
     testActionSet('ai.session.new', () => doNewSession())
     testActionSet('ai.session.select', (id: number) => {
@@ -188,6 +251,8 @@ onMounted(async () => {
     testActionSet('ai.session.search', (text: string) => {
         searchKeywords.value = text
     })
+    testActionSet('ai.session.logPath', () => loadAgentSessionLog(activeOpencodeSessionId.value))
+    testActionSet('ai.session.copyLog', () => doCopySessionLog())
     testActionSet('ai.session.state', () => ({
         activeId: activeId.value,
         search: searchKeywords.value,
@@ -201,28 +266,30 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+    void dropEmptyDraft()
     testActionUnset('ai.session.list')
     testActionUnset('ai.session.new')
     testActionUnset('ai.session.select')
     testActionUnset('ai.session.rename')
     testActionUnset('ai.session.delete')
     testActionUnset('ai.session.search')
+    testActionUnset('ai.session.logPath')
+    testActionUnset('ai.session.copyLog')
     testActionUnset('ai.session.state')
 })
 </script>
 
 <template>
     <div class="flex flex-col h-[calc(100vh-2.5rem)] select-none">
-        <div class="pb-header flex flex-wrap items-center gap-2 md:gap-3 px-4 md:px-6 py-3 md:py-4 shrink-0">
-            <div class="text-2xl md:text-3xl font-bold flex items-center gap-2 whitespace-nowrap shrink-0">
+        <PageHeader :title="$t('ai.title')" class="shrink-0">
+            <template #icon>
                 <i-lucide-bot />
-                {{ $t('ai.title') }}
-            </div>
-            <div class="ml-auto flex items-center gap-2 shrink-0 max-md:ml-0 max-md:w-full max-md:justify-end">
+            </template>
+            <template #actions>
                 <a-select
                     v-model="selectedDeviceId"
                     :placeholder="$t('ai.selectDevice')"
-                    class="w-40 md:w-56 shrink-0"
+                    class="w-40 shrink-0 md:w-56"
                     allow-clear
                 >
                     <a-option v-for="device in connectedDevices" :key="device.value" :value="device.value">
@@ -240,13 +307,13 @@ onUnmounted(() => {
                     <template #icon><i-lucide-plus /></template>
                     <span class="hidden md:inline">{{ $t('ai.newSession') }}</span>
                 </a-button>
-            </div>
-        </div>
+            </template>
+        </PageHeader>
 
-        <div class="flex-1 min-h-0 flex flex-col md:flex-row border-t border-gray-200 dark:border-gray-800">
+        <div class="flex-1 min-h-0 flex flex-col lg:flex-row border-t border-gray-200 dark:border-gray-800">
             <div
-                class="w-full md:w-[22rem] shrink-0 flex flex-col border-b md:border-b-0 md:border-r border-gray-200 dark:border-gray-800"
-                :class="mobileListOpen ? 'max-md:h-[46%]' : 'max-md:h-auto'"
+                class="w-full lg:w-[22rem] shrink-0 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-800"
+                :class="mobileListOpen ? 'max-lg:h-[46%]' : 'max-lg:h-auto'"
             >
                 <div class="shrink-0 px-3 pt-3 pb-2 space-y-2">
                     <div class="flex items-center justify-between gap-2">
@@ -256,7 +323,7 @@ onUnmounted(() => {
                         </span>
                         <button
                             type="button"
-                            class="flex min-h-[44px] items-center gap-1 rounded pl-2 pr-0 text-[11px] text-gray-500 dark:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-6))] md:hidden"
+                            class="flex min-h-[44px] items-center gap-1 rounded pl-2 pr-0 text-[11px] text-gray-500 dark:text-gray-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--primary-6))] lg:hidden"
                             :aria-expanded="mobileListOpen"
                             data-testid="ai-session-toggle"
                             @click="mobileListOpen = !mobileListOpen"
@@ -269,7 +336,7 @@ onUnmounted(() => {
                             />
                         </button>
                     </div>
-                    <div v-show="mobileListOpen" class="space-y-2 md:!block md:!h-full">
+                    <div v-show="mobileListOpen" class="space-y-2 lg:!block lg:!h-full">
                         <a-input
                             v-model="searchKeywords"
                             :placeholder="$t('ai.searchSessions')"
@@ -288,7 +355,7 @@ onUnmounted(() => {
                     :estimated-height="96"
                     :gap="4"
                     :auto-stick-bottom="false"
-                    class="flex-1 min-h-0 px-3 pb-2 md:!block"
+                    class="flex-1 min-h-0 px-3 pb-2 lg:!block"
                 >
                     <template #default="{item: session}">
                         <div
@@ -371,6 +438,7 @@ onUnmounted(() => {
                 <div
                     v-else
                     class="flex-1 flex flex-col items-center justify-center text-center px-4 gap-2 text-gray-400"
+                    :class="mobileListOpen ? '' : 'max-lg:hidden'"
                 >
                     <template v-if="searchKeywords">
                         <i-lucide-search-x class="text-3xl opacity-50" />
@@ -379,8 +447,9 @@ onUnmounted(() => {
                     </template>
                     <template v-else>
                         <i-lucide-message-square-dashed class="text-3xl opacity-50" />
-                        <div class="text-xs">{{ $t('ai.emptySessions') }}</div>
-                        <a-button type="primary" @click="doNewSession">
+                        <!-- 草稿对话已经在右侧打开，这里只做提示，不再重复「新建会话」 -->
+                        <div class="text-xs">{{ activeSession ? $t('ai.emptySessions') : $t('ai.draftHint') }}</div>
+                        <a-button v-if="activeSession" type="primary" @click="doNewSession">
                             <template #icon><i-lucide-plus /></template>
                             {{ $t('ai.newSession') }}
                         </a-button>
@@ -389,34 +458,56 @@ onUnmounted(() => {
             </div>
 
             <div class="flex-1 min-h-0 min-w-0 flex flex-col">
-                <div
-                    v-if="activeSession"
-                    class="shrink-0 border-b border-gray-200 dark:border-gray-800"
-                    data-testid="ai-chat-context"
-                >
+                <div class="shrink-0 border-b border-gray-200 dark:border-gray-800" data-testid="ai-chat-context">
                     <div class="mx-auto flex h-9 w-full max-w-[44rem] items-center gap-2 px-2">
                         <i-lucide-message-circle class="w-3.5 h-3.5 shrink-0 text-gray-400" aria-hidden="true" />
-                        <span class="min-w-0 truncate text-xs font-medium">{{ displayTitle(activeSession) }}</span>
+                        <span class="min-w-0 truncate text-xs font-medium">
+                            {{ activeSession ? displayTitle(activeSession) : $t('ai.untitled') }}
+                        </span>
                         <span class="shrink-0 text-[11px] text-gray-400">·</span>
                         <span class="max-w-[7.5rem] shrink-0 truncate text-[11px] text-gray-400">
-                            {{ deviceLabel(activeSession.device_id) }}
+                            {{ deviceLabel(activeSession?.device_id || selectedDeviceId) }}
                         </span>
-                        <span v-if="messageCount(activeSession) > 0" class="ml-auto shrink-0 text-[11px] text-gray-400">
-                            {{ $t('ai.messagesCount', {count: messageCount(activeSession)}) }}
-                        </span>
+                        <div class="ml-auto flex shrink-0 items-center gap-2">
+                            <span
+                                v-if="activeSession && messageCount(activeSession) > 0"
+                                class="shrink-0 text-[11px] text-gray-400"
+                            >
+                                {{ $t('ai.messagesCount', {count: messageCount(activeSession)}) }}
+                            </span>
+                            <a-dropdown trigger="hover" position="br">
+                                <a-button
+                                    type="text"
+                                    class="!text-gray-500 dark:!text-gray-300"
+                                    data-testid="ai-session-log-copy"
+                                    :title="$t('chat.logPath')"
+                                    :aria-label="$t('chat.logPath')"
+                                    @click="doCopySessionLog"
+                                >
+                                    <template #icon>
+                                        <i-lucide-copy class="w-4 h-4" aria-hidden="true" />
+                                    </template>
+                                </a-button>
+                                <template #content>
+                                    <a-doption data-testid="ai-session-log-open" @click="doOpenSessionLogDir">
+                                        <template #icon>
+                                            <i-lucide-folder-open class="w-4 h-4" aria-hidden="true" />
+                                        </template>
+                                        {{ $t('chat.logDirOpen') }}
+                                    </a-doption>
+                                </template>
+                            </a-dropdown>
+                        </div>
                     </div>
                 </div>
                 <OpencodeChat
-                    v-if="activeSession"
-                    :key="activeSession.id"
-                    :session-id="activeSession.id"
+                    :key="chatSeq"
+                    :session-id="activeSession?.id || 0"
                     :device-id="selectedDeviceId"
+                    :create-session="ensureSession"
                     class="flex-1 min-h-0"
                     @changed="loadSessions"
                 />
-                <div v-else class="flex-1 flex items-center justify-center text-gray-400">
-                    {{ $t('ai.emptySessions') }}
-                </div>
             </div>
         </div>
 

@@ -10,6 +10,7 @@ import os
 import time
 from typing import Any, List, Optional
 
+import adbutils
 import uiautomator2 as u2
 
 # ---------------------------------------------------------------------------
@@ -55,8 +56,34 @@ def _unique_device_ids(ids: List[str]) -> List[str]:
     return result
 
 
+def _resolve_connect_target(device_id: str):
+    """Pick a transport when adb lists the same serial more than once.
+
+    A phone re-enumerating on USB (or USB plus wireless) can leave two transports
+    with one serial; adb then rejects every `-s <serial>` command as ambiguous.
+    Target the newest USB transport instead, so commands reach the live cable.
+    """
+    try:
+        matches = [
+            info
+            for info in adbutils.adb.list(extended=True)
+            if info.serial == device_id and info.state == "device"
+        ]
+    except Exception:
+        return device_id
+    if len(matches) < 2:
+        return device_id
+    # Prefer the USB transport: a phone plugged in by cable may also be listed
+    # over wireless with the same serial, and the cable is the stable one.
+    usb_matches = [item for item in matches if "usb" in (getattr(item, "tags", None) or {})]
+    newest = max(usb_matches or matches, key=lambda item: item.transport_id or 0)
+    if not newest.transport_id:
+        return device_id
+    return adbutils.AdbDevice(adbutils.adb, serial=device_id, transport_id=newest.transport_id)
+
+
 def _connect_raw(device_id: str) -> u2.Device:
-    raw_device = u2.connect(device_id)
+    raw_device = u2.connect(_resolve_connect_target(device_id))
     raw_device.wait_timeout = 30
     return raw_device
 

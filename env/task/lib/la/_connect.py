@@ -30,9 +30,8 @@ def connect(addr: str = "127.0.0.1") -> u2.Device:
     """
     if addr == "127.0.0.1":
         addr = os.environ.get("ANDROID_DEVICE_ADDR", addr)
-    _la_state._device = u2.connect(addr)
+    _la_state._device = _connect_raw(addr)
     _la_state._device_id = addr
-    _la_state._device.wait_timeout = 30
     return _la_state._device
 
 

@@ -84,7 +84,7 @@ const handle = async (request: WorkerRequest) => {
         case 'sessionRemove': {
             const {removeSession} = await import('./core/session')
             const removed = await withHost(request.payload?.dataRoot, (host) =>
-                removeSession(host, String(request.payload?.opencodeSessionId || '')),
+                removeSession(host, String(request.payload?.opencodeSessionId || ''), request.payload?.dataRoot),
             )
             return {ok: removed}
         }
@@ -95,6 +95,7 @@ const handle = async (request: WorkerRequest) => {
                     host,
                     request.payload?.business || [],
                     String(request.payload?.businessId || ''),
+                    request.payload?.dataRoot,
                 ),
             )
             return {removed}

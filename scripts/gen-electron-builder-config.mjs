@@ -93,6 +93,14 @@ if (platform === 'darwin' && (!process.env.LINKANDROID_LOCAL_INSTALL || hasDevel
   nativeConfig.mac.type = 'distribution';
 }
 
+// 4. Local installs (make build-install, LINKANDROID_LOCAL_INSTALL=1) sign offline:
+//    `--timestamp=none` never contacts Apple's timestamp server, which is the slowest
+//    part of a build on a poor network. Normal packaging keeps the default secure
+//    timestamp, because notarization requires it.
+if (platform === 'darwin' && process.env.LINKANDROID_LOCAL_INSTALL === '1') {
+  nativeConfig.mac.timestamp = 'none';
+}
+
 // ── Write output ──────────────────────────────────────────────────
 const outDir = resolve(rootDir, '_temp');
 mkdirSync(outDir, { recursive: true });

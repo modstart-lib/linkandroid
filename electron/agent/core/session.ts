@@ -6,6 +6,7 @@ import {randomBytes} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type {AgentBusiness, AgentRunInput, AgentSessionInfo} from './types'
+import {removeSessionLog} from './trace'
 
 export const AGENT_DIR = 'opencode-agent'
 export const AGENT_DB_FILE = 'agent.sqlite'
@@ -121,17 +122,25 @@ export const replayMessages = async (
     }
 }
 
-export const removeSession = async (host: any, sessionID: string) => {
+export const removeSession = async (host: any, sessionID: string, dataRoot?: string) => {
     if (!sessionID) return false
+    let removed = false
     try {
         await host.session.remove({sessionID})
-        return true
+        removed = true
     } catch {
-        return false
+        removed = false
     }
+    if (removed && dataRoot) removeSessionLog(dataRoot, sessionID)
+    return removed
 }
 
-export const removeBusinessSessions = async (host: any, businesses: AgentBusiness[], businessId: string) => {
+export const removeBusinessSessions = async (
+    host: any,
+    businesses: AgentBusiness[],
+    businessId: string,
+    dataRoot?: string,
+) => {
     if (!businessId) return 0
     const wanted = new Set(businesses)
     const sessions = await listAllSessions(host)
@@ -139,7 +148,7 @@ export const removeBusinessSessions = async (host: any, businesses: AgentBusines
     for (const session of sessions) {
         const meta = session.metadata || {}
         if (!wanted.has(meta.business) || String(meta.businessId || '') !== businessId) continue
-        if (await removeSession(host, session.id)) removed++
+        if (await removeSession(host, session.id, dataRoot)) removed++
     }
     return removed
 }

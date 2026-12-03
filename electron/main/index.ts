@@ -59,6 +59,19 @@ process.on('unhandledRejection', (reason) => {
 
 app.disableHardwareAcceleration()
 
+// Chromium's media session talks to MediaRemote ("Now Playing") on macOS, which trips
+// the system media-library consent prompt even though this app plays no media. Media
+// keys and web media sessions are unused here, so turn both features off before startup.
+if (isMac) {
+    const features = new Set(
+        `${app.commandLine.getSwitchValue('disable-features') || ''},HardwareMediaKeyHandling,MediaSessionService`
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean),
+    )
+    app.commandLine.appendSwitch('disable-features', Array.from(features).join(','))
+}
+
 // Set application name for Windows 10+ notifications
 if (process.platform === 'win32') app.setAppUserModelId(app.getName())
 

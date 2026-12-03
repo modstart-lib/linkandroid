@@ -760,6 +760,13 @@ type DefsMapi = {
             sessions: Array<{id: string; title: string; metadata?: Record<string, any>}>
         }>
         sessionContext: (input: {opencodeSessionId: string}) => Promise<{messages: any[]}>
+        sessionLog: (input: {opencodeSessionId?: string}) => Promise<{
+            /** jsonl file of this OpenCode session; empty until the session exists */
+            path: string
+            /** Directory holding every session trace */
+            dir: string
+            exists: boolean
+        }>
     }
 }
 

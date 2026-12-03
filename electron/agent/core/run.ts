@@ -3,7 +3,7 @@
  * timeouts and provider failure mapping. Business differences live in profiles.
  */
 import {randomBytes} from 'node:crypto'
-import {t} from '../../config/lang'
+import {t} from '../../lib/i18n'
 import {createProviderPlugin, loadSdk, MODEL_ID, PROVIDER_ID} from './provider'
 import {
     agentDbPath,
@@ -15,6 +15,7 @@ import {
     sessionTitle,
 } from './session'
 import {startProgressStream} from '../progress'
+import {startSessionTrace, type SessionTrace} from './trace'
 import type {AgentProfile, AgentRunInput, AgentRunOutcome} from './types'
 
 export const createAgentHost = async (dataRoot: string, plugins: any[] = []) => {
@@ -162,6 +163,7 @@ export const runAgent = async <TResult>(
     // path can still diff them without touching an uninitialised binding.
     let knownIds = new Set<string>()
     let stopProgress: (() => void) | null = null
+    let trace: SessionTrace | null = null
 
     /** Assistant messages created by this run, used to lazy-load their parts later. */
     const collectNewMessageIds = () =>
@@ -177,6 +179,13 @@ export const runAgent = async <TResult>(
 
     const buildOutcome = (result: any): AgentRunOutcome<TResult> => {
         const durationMs = Date.now() - startedAt
+        trace?.write('run.end', {
+            requestId,
+            ok: result?.ok !== false,
+            code: result?.error?.code || '',
+            message: String(result?.message ?? ''),
+            durationMs,
+        })
         return {
             result: {...result, requestId, durationMs},
             messages,
@@ -199,6 +208,24 @@ export const runAgent = async <TResult>(
 
         const opened = await openOrCreateSession(host, input.dataRoot, input, title)
         sessionID = opened.session.id
+        trace = startSessionTrace(host, {
+            dataRoot: input.dataRoot,
+            sessionID,
+            business,
+            profile: profile.id,
+            title,
+            modelID: input.provider.modelId || MODEL_ID,
+            appVersion: process.env.APP_VERSION || '',
+        })
+        trace.write('run.start', {
+            requestId,
+            maxRounds,
+            timeoutMs,
+            idleMs,
+            opencodeSessionId: sessionID,
+            directory: String(opened.session?.location?.directory || ''),
+            resumed: !opened.created,
+        })
         options?.onAbortHandle?.(async () => {
             if (!host || !sessionID) return
             await host.session.interrupt({sessionID, resume: false}).catch(() => {})
@@ -247,6 +274,7 @@ export const runAgent = async <TResult>(
         for (let round = 0; round < maxRounds; round++) {
             const turn = profile.turn(input, state, round)
             touch()
+            trace?.write('prompt', {round, text: turn.text, files: turn.files?.length || 0})
             await host.session.prompt({sessionID, text: turn.text, files: turn.files})
             const waited = await withIdleTimeout(
                 host.session.wait({sessionID}),
@@ -293,12 +321,18 @@ export const runAgent = async <TResult>(
         }
         return buildOutcome(result)
     } catch (error: any) {
+        trace?.write('run.error', {
+            message: String(error?.message || error),
+            stack: String(error?.stack || ''),
+        })
         const mapped = profile.onError?.(input, state, error) || errorResult(error)
         if (!messages.length && sessionID) messages = await readSessionContext(host, sessionID)
         return buildOutcome(mapped)
     } finally {
         stopProgress?.()
         options?.onAbortHandle?.(null)
+        await trace?.close()
+        trace = null
         await profile.teardown?.(input, state)
         await closeHost(host)
     }
