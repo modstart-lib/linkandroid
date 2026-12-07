@@ -5,11 +5,11 @@
  * 使用 croner 判断当前时间是否匹配 cron 表达式，匹配则执行任务。
  */
 
-import adbkitPkg from '@devicefarmer/adbkit'
 import {Cron} from 'croner'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {listAdbDevices} from '../adb/list'
 import {Log} from '../log/index'
 import Apps from '../app/index'
 import DBMain from '../db/main'
@@ -17,8 +17,6 @@ import {AppEnv} from '../env'
 import {Events} from '../event/main'
 import Pyenv from '../pyenv/main'
 import {isPackaged, resolveAdbBin} from '../../lib/env'
-
-const {Adb} = adbkitPkg as any
 
 const _dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -128,23 +126,14 @@ const deviceSortKey = (id: string): number => {
  * 失败时返回空数组.
  */
 const discoverOnlineDevices = async (): Promise<string[]> => {
-    let bin: string | null = null
     try {
-        bin = resolveAdbBin()
-    } catch {
-        // fall back to system adb
-    }
-    const client = Adb.createClient(bin ? {bin} : {})
-    try {
-        const devices = await client.listDevicesWithPaths()
+        const devices = await listAdbDevices()
         return devices
-            .filter((d: any) => d.type === 'device' || d.type === 'emulator')
-            .map((d: any) => d.id)
+            .filter((d) => d.type === 'device' || d.type === 'emulator')
+            .map((d) => d.id)
             .sort((a: string, b: string) => deviceSortKey(a) - deviceSortKey(b))
     } catch (e) {
         return []
-    } finally {
-        client.kill().catch(() => {})
     }
 }
 

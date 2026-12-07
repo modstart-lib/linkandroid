@@ -1,17 +1,15 @@
-import adbkitPkg from '@devicefarmer/adbkit'
 import {ipcMain} from 'electron'
 import crypto from 'node:crypto'
 import express from 'express'
 import fs from 'node:fs'
 import path from 'node:path'
 import type {Server} from 'node:http'
-import {resolveAdbBin} from '../../lib/env'
-import Apps from '../app'
+import {Apps} from '../app'
 import {AppEnv} from '../env'
 import {Log} from '../log/main'
 import DBMain from '../db/main'
 import {runTaskById} from '../task/scheduler'
-const {Adb} = adbkitPkg as any
+import {listAdbDevices} from '../adb/list'
 
 let server: Server | null = null
 let runningPort = 0
@@ -31,14 +29,6 @@ const writeCliAuthFile = (port: number, token: string): void => {
         fs.writeFileSync(filePath, JSON.stringify({port, token}), 'utf-8')
     } catch (e) {
         Log.error('httpserver.writeCliAuthFile.error', e)
-    }
-}
-
-const getAdbBin = (): string | null => {
-    try {
-        return resolveAdbBin()
-    } catch {
-        return null
     }
 }
 
@@ -63,23 +53,19 @@ const listSeedDevices = (): any[] => {
 
 const listDevices = async (): Promise<any[]> => {
     const seedDevices = listSeedDevices()
-    const bin = getAdbBin()
-    const client = Adb.createClient(bin ? {bin} : {})
     try {
-        const devices = await client.listDevicesWithPaths()
-        const realDevices = devices.map((d: any) => ({
+        const devices = await listAdbDevices()
+        const realDevices = devices.map((d) => ({
             id: d.id,
             type: d.id?.includes(':') ? 'wifi' : d.type === 'emulator' ? 'emulator' : 'usb',
             path: d.path || null,
         }))
-        return [...seedDevices, ...realDevices.filter((d: any) => !seedDevices.some((s) => s.id === d.id))]
+        return [...seedDevices, ...realDevices.filter((d) => !seedDevices.some((s) => s.id === d.id))]
     } catch (e) {
         if (seedDevices.length > 0) {
             return seedDevices
         }
         throw e
-    } finally {
-        client.kill().catch(() => {})
     }
 }
 
