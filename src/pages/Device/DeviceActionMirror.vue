@@ -29,7 +29,7 @@ defineExpose({
 <template>
     <a-tooltip :content="$t('device.mirrorToComputer')">
         <a-button
-            class="!h-10 !w-10 !p-0"
+            class="!h-9 !w-9 !p-0"
             :type="deviceStore.isMirroring(device) ? 'primary' : undefined"
             @click="doMirror()"
         >

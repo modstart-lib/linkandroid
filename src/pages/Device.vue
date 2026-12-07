@@ -430,7 +430,7 @@ onUnmounted(() => {
             <DeviceEmpty v-if="!deviceStore.records.length" />
             <DeviceFilterEmpty v-else-if="!filterRecords.length" />
             <div v-else class="pb-device-grid grid gap-3 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]">
-                <div v-for="(r, rIndex) in filterRecords" :key="rIndex">
+                <div v-for="r in filterRecords" :key="r.id">
                     <DeviceItem
                         :record="r"
                         :selected="selectedDeviceIds.has(r.id)"

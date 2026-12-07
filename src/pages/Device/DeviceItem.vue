@@ -154,7 +154,7 @@ const onEditName = async (device: DeviceRecord, name: string) => {
                     </div>
                 </div>
             </div>
-            <div class="flex-shrink-0 flex flex-col justify-center gap-1 w-10" @click.stop>
+            <div class="flex-shrink-0 flex flex-col items-center justify-center gap-1 w-10" @click.stop>
                 <div
                     class="flex flex-col gap-1"
                     :class="isConnected ? '' : 'pointer-events-none opacity-50'"
@@ -162,23 +162,28 @@ const onEditName = async (device: DeviceRecord, name: string) => {
                 >
                     <DeviceActionMirror ref="actionMirror" :device="record" />
                     <DeviceActionApp :device="record" />
+                    <a-tooltip :content="$t('device.fileManager')">
+                        <a-button
+                            class="!h-9 !w-9 !p-0"
+                            :aria-label="$t('device.fileManager')"
+                            @click="emit('file-manager')"
+                        >
+                            <template #icon>
+                                <i-mdi-folder class="text-[18px] text-gray-400" />
+                            </template>
+                        </a-button>
+                    </a-tooltip>
                     <DeviceActionScreenshot :device="record" />
                     <DeviceActionRecord :device="record" />
                 </div>
                 <a-tooltip :content="$t('device.moreActions')">
                     <a-dropdown trigger="hover" :popup-max-height="false">
-                        <a-button class="!h-10 !w-10 !p-0" :aria-label="$t('device.moreActions')">
+                        <a-button class="!h-9 !w-9 !p-0" :aria-label="$t('device.moreActions')">
                             <template #icon>
                                 <i-lucide-ellipsis class="text-[18px] text-gray-400" />
                             </template>
                         </a-button>
                         <template #content>
-                            <a-doption @click="emit('file-manager')">
-                                <template #icon>
-                                    <i-lucide-folder />
-                                </template>
-                                {{ $t('device.fileManager') }}
-                            </a-doption>
                             <DeviceActionDisconnect
                                 v-if="
                                     record.type === EnumDeviceType.WIFI && record.status === EnumDeviceStatus.CONNECTED

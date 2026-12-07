@@ -26,7 +26,7 @@ const doScreenshot = async () => {
 
 <template>
     <a-tooltip :content="$t('device.screenshot')">
-        <a-button class="!h-10 !w-10 !p-0" @click="doScreenshot()">
+        <a-button class="!h-9 !w-9 !p-0" @click="doScreenshot()">
             <template #icon>
                 <i-mdi-camera class="text-[18px] text-gray-400" />
             </template>

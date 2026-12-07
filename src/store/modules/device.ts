@@ -146,6 +146,30 @@ const isSeedConnectedDevice = (record: DeviceRecord) => {
     return record.raw?.seedConnected === true
 }
 
+// adb 列出的设备可能处于 offline / unauthorized / recovery 等不可用状态，只有就绪的设备能
+// 正常操作（预览进程启动必然失败）。这里用黑名单而不是白名单：adbkit 的状态值会随版本增加，
+// 白名单会把可用的新状态（如 emulator）误判成已断开。'no' 是 no permissions 行被空格拆分后的状态
+const ADB_UNAVAILABLE_STATES = [
+    'offline',
+    'unauthorized',
+    'recovery',
+    'sideload',
+    'bootloader',
+    'host',
+    'connecting',
+    'unknown',
+    'no',
+]
+const isAdbDeviceReady = (record: DeviceRecord) => {
+    const type = String(record.raw?.type || '')
+        .trim()
+        .toLowerCase()
+    if (!type) {
+        return true
+    }
+    return !ADB_UNAVAILABLE_STATES.includes(type)
+}
+
 // 连接 WebSocket
 const connectWebSocket = async () => {
     try {
@@ -568,8 +592,10 @@ export const deviceStore = defineStore('device', {
                 }
             }
             // 设置已连接的设备状态
+            // adb 会把 offline / unauthorized / recovery 等条目也列出来，这些设备无法正常使用
+            //（预览进程必然启动失败），只把真正就绪的设备当作已连接，其余按已断开展示
             const connectedDeviceIds = [
-                ...connectedDevices.map((d) => d.id),
+                ...connectedDevices.filter(isAdbDeviceReady).map((d) => d.id),
                 ...this.records.filter((d) => isSeedConnectedDevice(d)).map((d) => d.id),
             ]
             for (const record of this.records) {
@@ -603,20 +629,22 @@ export const deviceStore = defineStore('device', {
                     }
                 }
             }
-            // 将已连接的设备排在前面
-            this.records.sort((a, b) => {
-                if (a.status === EnumDeviceStatus.CONNECTED) {
-                    return -1
-                }
-                if (b.status === EnumDeviceStatus.CONNECTED) {
-                    return 1
-                }
-                // 剩下的按照id排序
-                if (a.id && b.id && a.id < b.id) {
-                    return -1
-                }
-                return 0
-            })
+            // 将已连接的设备排在前面。只有内容/状态真的变化时才重排：
+            // 每次 refresh 都排序会让两台在线设备互相插到对方前面，界面不断换位（闪烁）。
+            // 比较器也必须保持一致（两台都在线时返回 0），否则排序结果每次都会翻转。
+            if (changed) {
+                this.records.sort((a, b) => {
+                    const aOnline = a.status === EnumDeviceStatus.CONNECTED
+                    const bOnline = b.status === EnumDeviceStatus.CONNECTED
+                    if (aOnline !== bOnline) {
+                        return aOnline ? -1 : 1
+                    }
+                    if (a.id && b.id && a.id !== b.id) {
+                        return a.id < b.id ? -1 : 1
+                    }
+                    return 0
+                })
+            }
             // 更新并保存
             if (changed) {
                 await this.sync()

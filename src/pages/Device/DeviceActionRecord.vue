@@ -22,7 +22,7 @@ onBeforeUnmount(() => {
 
 <template>
     <a-tooltip :content="$t('device.record')">
-        <a-button class="!h-10 !w-10 !p-0" @click="recordDialog?.show(props.device)">
+        <a-button class="!h-9 !w-9 !p-0" @click="recordDialog?.show(props.device)">
             <template #icon>
                 <i-mdi-video class="text-[18px] text-gray-400" />
             </template>

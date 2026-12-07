@@ -25,7 +25,7 @@ onBeforeUnmount(() => {
 <template>
     <a-tooltip :content="$t('device.appManagement')">
         <a-dropdown trigger="hover">
-            <a-button class="!h-10 !w-10 !p-0">
+            <a-button class="!h-9 !w-9 !p-0">
                 <template #icon>
                     <i-mdi-android class="text-[18px]" />
                 </template>
