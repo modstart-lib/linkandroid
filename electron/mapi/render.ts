@@ -22,6 +22,7 @@ import task from './task/render'
 import project from './project/render'
 import history from './history/render'
 import pyenv from './pyenv/render'
+import cli from './cli/render'
 
 import opencodeAgent from './opencode-agent/render'
 
@@ -51,6 +52,7 @@ export const MAPI = {
                 project,
                 history,
                 pyenv,
+                cli,
                 
                 opencodeAgent,
             })

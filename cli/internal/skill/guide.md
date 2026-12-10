@@ -1,5 +1,5 @@
 ---
-name: linkandroid-cli-skills
+name: linkandroid-cli
 description: 通过 LinkAndroid Pro 内置 HTTP 接口或 CLI 命令行工具与本地 LinkAndroid 服务交互。当需要查看已连接设备、管理自动化任务、在脚本中集成 LinkAndroid 能力、或通过命令行操作任务调度时使用本技能。适用场景：自动化脚本管理设备、CI/CD 集成任务调度、终端快速查看设备和任务状态。
 ---
 
@@ -19,7 +19,7 @@ CLI 工具 `linkandroid` 基于 Go 语言开发，通过 Cobra 框架实现，�
 
 #### 方式一：随应用安装
 
-打开 LinkAndroid Pro，进入 **设置 → CLI 工具** 查看命令与文档。CLI 二进制随安装包提供，也可以自行编译。
+打开 LinkAndroid Pro，进入 **设置 → CLI 工具**，点「一键安装」即可把应用自带的 CLI 软链接到 PATH（macOS / Linux 在 `~/.local/bin/linkandroid`，Windows 在 `%LOCALAPPDATA%\LinkAndroid\bin` 并自动加入用户 PATH）。之后重开终端，直接输入 `linkandroid` 就能用；软件升级时命令行工具会自动跟着更新。
 
 #### 方式二：自行编译
 

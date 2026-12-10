@@ -1,6 +1,6 @@
 package skill
 
-// guide.md is generated from skills/linkandroid-cli-skill/SKILL.md by
+// guide.md is generated from skills/linkandroid-cli/SKILL.md by
 // scripts/sync-cli-skill.mjs. Edit the skill document, then run the script.
 
 import (

@@ -653,6 +653,43 @@ type DefsMapi = {
             cb: (data: {packages: string[]; line: string; done?: boolean; ok?: boolean}) => void,
         ) => () => void
     }
+    cli: {
+        status: () => Promise<{
+            binaryPath: string
+            linkPath: string
+            dir: string
+            binaryExists: boolean
+            installed: boolean
+            inPath: boolean
+            pathHint: string
+        }>
+        install: () => Promise<{
+            ok: boolean
+            error?: string
+            status: {
+                binaryPath: string
+                linkPath: string
+                dir: string
+                binaryExists: boolean
+                installed: boolean
+                inPath: boolean
+                pathHint: string
+            }
+        }>
+        uninstall: () => Promise<{
+            ok: boolean
+            error?: string
+            status: {
+                binaryPath: string
+                linkPath: string
+                dir: string
+                binaryExists: boolean
+                installed: boolean
+                inPath: boolean
+                pathHint: string
+            }
+        }>
+    }
     
     opencodeAgent: {
         runTaskAgent: (input: {

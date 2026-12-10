@@ -1,8 +1,71 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
 import {t} from '../../lang'
+import {testActionSet, testActionUnset} from '../../utils/test'
 
 const showFullDoc = ref(false)
+const linkStatus = ref<any>(null)
+const linkBusy = ref(false)
+
+const doLoadStatus = async () => {
+    try {
+        linkStatus.value = await window.$mapi.cli.status()
+    } catch (e) {
+        console.error('cli.status', e)
+    }
+}
+
+const doInstall = async () => {
+    linkBusy.value = true
+    try {
+        const result = await window.$mapi.cli.install()
+        linkStatus.value = result.status
+        if (!result.ok) {
+            window.$mapi.app.toast(t('cli.installFailed', {message: result.error || ''}), {status: 'error'})
+            return
+        }
+        window.$mapi.app.toast(t('cli.installDone', {path: result.status.linkPath}))
+    } finally {
+        linkBusy.value = false
+    }
+}
+
+const doUninstall = async () => {
+    linkBusy.value = true
+    try {
+        const result = await window.$mapi.cli.uninstall()
+        linkStatus.value = result.status
+        if (!result.ok) {
+            window.$mapi.app.toast(t('cli.installFailed', {message: result.error || ''}), {status: 'error'})
+            return
+        }
+        window.$mapi.app.toast(t('cli.installRemoved'))
+    } finally {
+        linkBusy.value = false
+    }
+}
+
+onMounted(() => {
+    doLoadStatus()
+    testActionSet('setting.cli.ready', async () => {
+        await doLoadStatus()
+        return linkStatus.value
+    })
+    testActionSet('setting.cli.install', async () => {
+        await doInstall()
+        return linkStatus.value
+    })
+    testActionSet('setting.cli.uninstall', async () => {
+        await doUninstall()
+        return linkStatus.value
+    })
+})
+
+onBeforeUnmount(() => {
+    testActionUnset('setting.cli.ready')
+    testActionUnset('setting.cli.install')
+    testActionUnset('setting.cli.uninstall')
+})
 
 const commands = [
     {name: 'linkandroid --help', desc: 'cli.cmdHelpDesc'},
@@ -32,6 +95,59 @@ const doCopy = async (text: string) => {
 
 <template>
     <div class="max-w-2xl">
+        <!-- Install to PATH -->
+        <div class="mb-6">
+            <div class="text-base font-medium mb-2">{{ t('cli.installTitle') }}</div>
+            <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">{{ t('cli.installDesc') }}</p>
+            <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 space-y-2">
+                <div class="flex items-center gap-2 text-sm">
+                    <span class="text-gray-500 dark:text-gray-400 w-24 shrink-0">{{ t('cli.installStatus') }}</span>
+                    <a-tag
+                        v-if="linkStatus?.installed"
+                        data-testid="setting-cli-status"
+                        data-installed="1"
+                        color="green"
+                        class="!mr-0"
+                    >
+                        {{ t('cli.installStatusDone') }}
+                    </a-tag>
+                    <a-tag v-else data-testid="setting-cli-status" data-installed="0" class="!mr-0">
+                        {{ t('cli.installStatusNone') }}
+                    </a-tag>
+                </div>
+                <div class="flex items-start gap-2 text-sm">
+                    <span class="text-gray-500 dark:text-gray-400 w-24 shrink-0">{{ t('cli.installLinkPath') }}</span>
+                    <span class="font-mono break-all">{{ linkStatus?.linkPath || '-' }}</span>
+                </div>
+                <div class="flex items-start gap-2 text-sm">
+                    <span class="text-gray-500 dark:text-gray-400 w-24 shrink-0">{{ t('cli.installBinaryPath') }}</span>
+                    <span class="font-mono break-all">{{ linkStatus?.binaryPath || '-' }}</span>
+                </div>
+                <div class="flex items-center gap-2 pt-2">
+                    <a-button type="primary" :loading="linkBusy" :disabled="linkStatus?.installed" @click="doInstall">
+                        <template #icon><i-lucide-terminal /></template>
+                        {{ t('cli.installButton') }}
+                    </a-button>
+                    <a-button :loading="linkBusy" :disabled="!linkStatus?.installed" @click="doUninstall">
+                        <template #icon><i-lucide-trash-2 /></template>
+                        {{ t('cli.installUninstall') }}
+                    </a-button>
+                </div>
+            </div>
+            <div v-if="linkStatus?.installed && !linkStatus?.inPath" class="mt-3">
+                <p class="text-sm text-orange-500 mb-1">{{ t('cli.installPathHint') }}</p>
+                <pre
+                    class="bg-gray-50 dark:bg-gray-800 rounded-lg p-3 text-sm font-mono overflow-x-auto cursor-pointer select-all"
+                    @click="doCopy(linkStatus.pathHint)"
+                    :title="t('common.clickToCopy')"
+                    >{{ linkStatus.pathHint }}</pre
+                >
+            </div>
+            <p v-else-if="linkStatus?.installed" class="mt-3 text-sm text-green-600">
+                {{ t('cli.installInPath') }}
+            </p>
+        </div>
+
         <!-- Overview -->
         <div class="mb-6">
             <div class="text-base font-medium mb-2">{{ t('cli.introTitle') }}</div>

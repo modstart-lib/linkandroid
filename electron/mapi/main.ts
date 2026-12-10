@@ -18,6 +18,7 @@ import task from './task/main'
 import project from './project/main'
 import history from './history/main'
 import pyenv from './pyenv/main'
+import cli from './cli/main'
 
 import opencodeAgent from './opencode-agent/main'
 import {startAgentMaintenance} from './opencode-agent/maintain'
@@ -43,6 +44,7 @@ const $mapi = {
     project,
     history,
     pyenv,
+    cli,
     
     opencodeAgent,
 }

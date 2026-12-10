@@ -5,7 +5,7 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const source = path.join(root, 'skills/linkandroid-cli-skill/SKILL.md')
+const source = path.join(root, 'skills/linkandroid-cli/SKILL.md')
 const target = path.join(root, 'cli/internal/skill/guide.md')
 
 const content = fs.readFileSync(source, 'utf-8')

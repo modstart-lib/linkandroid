@@ -9,7 +9,7 @@ import (
 
 // TestGuideSyncedWithSkillFile keeps the embedded copy in sync with the skill document.
 func TestGuideSyncedWithSkillFile(t *testing.T) {
-	skillPath := filepath.Join("..", "..", "..", "skills", "linkandroid-cli-skill", "SKILL.md")
+	skillPath := filepath.Join("..", "..", "..", "skills", "linkandroid-cli", "SKILL.md")
 	raw, err := os.ReadFile(skillPath)
 	if err != nil {
 		t.Skipf("skill document not available: %v", err)
