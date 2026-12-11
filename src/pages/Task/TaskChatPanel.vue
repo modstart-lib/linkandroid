@@ -175,6 +175,9 @@ const timeText = (value: string) => {
     return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+const hasTextPart = (parts?: AgentLivePart[]) =>
+    (parts || []).some((part) => part.type === 'text' && String(part.text || '').trim())
+
 const sessionLabel = (session: AgentSessionRecord) => {
     const title = session.title || t('ai.untitled')
     return `${title}（${timeText(session.updated_at)}）`
@@ -854,31 +857,36 @@ const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
                 <div class="text-sm">{{ $t('task.chatPlaceholder') }}</div>
             </div>
 
-            <div
-                v-for="msg in messages"
-                :key="msg.id"
-                class="flex"
-                :class="msg.role === 'user' ? 'justify-end' : 'justify-start'"
-            >
-                <div
-                    class="max-w-[85%] rounded-xl px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words"
-                    :class="
-                        msg.role === 'user'
-                            ? 'bg-[var(--color-primary)] text-white rounded-br-none'
-                            : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-100 dark:border-gray-700 rounded-bl-none'
-                    "
-                >
-                    <AgentParts v-if="msg.role === 'assistant' && msg.parts?.length" :parts="msg.parts" class="mb-1" />
+            <div v-for="msg in messages" :key="msg.id" class="mx-auto w-full max-w-[44rem]">
+                <div v-if="msg.role === 'user'" class="border-l-2 border-[var(--color-primary)] pl-[24px]">
+                    <div class="mb-1 text-[11px] text-gray-400">
+                        {{ $t('chat.you')
+                        }}<span v-if="msg.timestamp" class="ml-1.5 tabular-nums">{{ timeText(msg.timestamp) }}</span>
+                    </div>
                     <ChatImageList
-                        v-if="msg.role === 'user' && imageParts(msg.parts).length"
+                        v-if="imageParts(msg.parts).length"
                         :images="imageParts(msg.parts)"
                         size="md"
-                        class="mb-1"
+                        class="mb-1.5"
                     />
-                    <div v-if="msg.content">{{ msg.content }}</div>
+                    <div
+                        v-if="msg.content"
+                        class="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-800 dark:text-gray-100"
+                    >
+                        {{ msg.content }}
+                    </div>
+                </div>
+                <div v-else>
+                    <AgentParts v-if="msg.parts?.length" :parts="msg.parts" />
+                    <div
+                        v-if="!hasTextPart(msg.parts) && msg.content"
+                        class="whitespace-pre-wrap pl-[26px] pr-2 text-sm leading-relaxed text-gray-800 dark:text-gray-100"
+                    >
+                        {{ msg.content }}
+                    </div>
                     <div
                         v-if="msg.stepsMissing"
-                        class="mt-1 text-xs text-gray-400"
+                        class="mt-1 pl-[26px] pr-2 text-xs text-gray-400"
                         data-testid="chat-steps-unavailable"
                     >
                         {{ $t('chat.stepsUnavailable') }}
@@ -886,7 +894,7 @@ const onPreviewConfirm = async (code: string, meta?: PreviewMeta) => {
                     <a-button
                         v-if="msg.session"
                         type="text"
-                        class="!px-0 text-xs mt-1"
+                        class="!px-0 ml-[26px] text-xs mt-1"
                         @click="sessionDialog?.show(msg.session)"
                     >
                         <template #icon>

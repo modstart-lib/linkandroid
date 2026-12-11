@@ -127,6 +127,9 @@ const timeText = (value: string) => {
     return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${hm}`
 }
 
+const hasTextPart = (parts?: AgentLivePart[]) =>
+    (parts || []).some((part) => part.type === 'text' && String(part.text || '').trim())
+
 const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
 
 const doUseSuggestion = (text: string) => {
@@ -653,7 +656,7 @@ defineExpose({loadMessages, doSend})
                         <div v-else>
                             <AgentParts v-if="item.parts?.length" :parts="item.parts" />
                             <div
-                                v-if="item.content"
+                                v-if="!hasTextPart(item.parts) && item.content"
                                 class="whitespace-pre-wrap pl-[26px] pr-2 text-sm leading-relaxed text-gray-800 dark:text-gray-100"
                                 :class="item.parts?.length ? 'mt-3' : ''"
                             >
