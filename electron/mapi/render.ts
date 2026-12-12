@@ -15,6 +15,7 @@ import user from './user/render'
 import misc from './misc/render'
 
 import adb from './adb/render'
+import tray from './tray/render'
 import scrcpy from './scrcpy/render'
 import serve from './serve/render'
 import power from './power/render'
@@ -45,6 +46,7 @@ export const MAPI = {
                 misc,
 
                 adb,
+                tray,
                 scrcpy,
                 serve,
                 power,

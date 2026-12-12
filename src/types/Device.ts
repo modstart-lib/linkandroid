@@ -19,6 +19,8 @@ export type DeviceRaw = {
 }
 
 export type DeviceSetting = {
+    // 显示在顶部菜单（托盘），'yes' 才列出
+    trayShow?: string
     autoMirror?: string
     dimWhenMirror?: string
     alwaysTop?: string

@@ -12,6 +12,7 @@ import misc from './misc/main'
 import updater from './updater/main'
 import serve from './serve/main'
 import adb from './adb/main'
+import tray from './tray/main'
 import httpserver from './httpserver/main'
 import power from './power/main'
 import task from './task/main'
@@ -38,6 +39,7 @@ const $mapi = {
     updater,
     serve,
     adb,
+    tray,
     httpserver,
     power,
     task,

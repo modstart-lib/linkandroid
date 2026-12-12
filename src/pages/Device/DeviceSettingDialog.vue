@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref} from 'vue'
 import {testActionSet, testActionUnset} from '../../utils/test'
-import SettingItemYesNoDefault from '../../components/common/SettingItemYesNoDefault.vue'
+import SettingItemYesNo from '../../components/common/SettingItemYesNo.vue'
 import {t} from '../../lang'
 import {useDeviceStore} from '../../store/modules/device'
 import {DeviceRecord, EnumDeviceType} from '../../types/Device'
@@ -12,6 +12,7 @@ import {parseIPPort} from '../../lib/linkandroid'
 const deviceStore = useDeviceStore()
 const visible = ref(false)
 const formData = ref({
+    trayShow: 'no',
     autoMirror: '',
     dimWhenMirror: '',
     alwaysTop: '',
@@ -68,6 +69,7 @@ const deviceDataInfo = computed(() => {
 const show = (record: DeviceRecord) => {
     device.value = record
     formData.value.autoMirror = record.setting?.autoMirror || ''
+    formData.value.trayShow = record.setting?.trayShow === 'yes' ? 'yes' : 'no'
     formData.value.dimWhenMirror = record.setting?.dimWhenMirror || ''
     formData.value.alwaysTop = record.setting?.alwaysTop || ''
     formData.value.mirrorSound = record.setting?.mirrorSound || ''
@@ -102,6 +104,7 @@ const doSubmit = async () => {
     try {
         await deviceStore.updateSetting(device.value.id, {
             autoMirror: formData.value.autoMirror,
+            trayShow: formData.value.trayShow,
             dimWhenMirror: formData.value.dimWhenMirror,
             alwaysTop: formData.value.alwaysTop,
             mirrorSound: formData.value.mirrorSound,
@@ -194,6 +197,15 @@ defineExpose({
                         <div class="flex-grow">{{ $t('device.autoMirror') }}</div>
                         <div class="">
                             <SettingItemYesNoDefault v-model="formData.autoMirror" />
+                        </div>
+                    </div>
+                    <div class="flex mb-3">
+                        <div class="flex-grow">
+                            <div>{{ $t('device.trayShow') }}</div>
+                            <div class="text-gray-400 text-xs">{{ $t('device.trayShowHint') }}</div>
+                        </div>
+                        <div class="">
+                            <SettingItemYesNo v-model="formData.trayShow" />
                         </div>
                     </div>
                     <div class="flex mb-3">

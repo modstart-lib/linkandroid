@@ -479,6 +479,26 @@ type DefsMapi = {
         }>
         scannerCancel: () => Promise<{success: boolean}>
     }
+    tray: {
+        updateDevices: (
+            devices: {
+                id: string
+                name: string
+                connected: boolean
+                mirroring: boolean
+                busy: boolean
+            }[],
+        ) => Promise<void>
+        getDevices: () => Promise<
+            {
+                id: string
+                name: string
+                connected: boolean
+                mirroring: boolean
+                busy: boolean
+            }[]
+        >
+    }
     scrcpy: {
         getBinPath: (returnEmptyWhenDefault: boolean = false) => Promise<string>
         spawnShell: (

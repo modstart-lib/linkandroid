@@ -17,6 +17,7 @@ type BroadcastType =
     | 'TaskScheduledFailed'
     | 'UpdaterState'
     | 'PyenvInstallLog'
+    | 'TrayDeviceMirror'
 
 const broadcast = (
     type: BroadcastType,

@@ -16,6 +16,8 @@ import {reportErrorRender} from '../electron/mapi/log/beacon-render'
 import {useSettingStore} from './store/modules/setting'
 import {model} from './module/Model/store/model'
 import {TaskManager} from './task'
+// Tray (menu bar) phone list: loads the device store at startup and keeps the main-process menu in sync
+import './support/tray/trayDevices'
 import {initTestRegistry, registerNavigate} from './utils/test'
 
 // ── Runtime diagnostics: log locally first, then report remotely ──────────

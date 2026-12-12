@@ -4,10 +4,14 @@ import {AppConfig} from '../../src/config'
 import {isMac, isWin} from '../lib/env'
 import {extraResolve} from '../lib/env'
 import {AppRuntime} from '../mapi/env'
+import {Events} from '../mapi/event/main'
+import {TrayDevices} from '../mapi/tray/main'
 import {trayPath} from './icon'
-import {t} from './lang'
+import {buildTrayMenuTemplate} from './trayMenu'
 
-let tray = null
+let tray: Tray | null = null
+// Keep the built menu around: Windows pops it up manually on left click
+let trayMenu: Menu | null = null
 
 const getTrayImage = () => {
     const iconPath = existsSync(trayPath) ? trayPath : extraResolve('common/tray/icon.png')
@@ -26,6 +30,9 @@ const getTrayImage = () => {
 }
 
 const showApp = () => {
+    if (!AppRuntime.mainWindow) {
+        return
+    }
     if (isMac) {
         app.dock.show()
         app.focus({steal: true})
@@ -34,17 +41,42 @@ const showApp = () => {
     AppRuntime.mainWindow.focus()
 }
 
-const hideApp = () => {
-    if (isMac) {
-        app.dock.hide()
-    }
-    AppRuntime.mainWindow.hide()
-}
-
 const quitApp = () => {
     // @ts-ignore
     app.quitForce = true
     app.quit()
+}
+
+const restartApp = () => {
+    app.relaunch()
+    quitApp()
+}
+
+// Mirroring is owned by the renderer (it holds the device store and scrcpy processes),
+// so the menu only asks it to start; failures are toasted there.
+const mirrorDevice = (deviceId: string) => {
+    Events.send('main', 'BROADCAST', {type: 'TrayDeviceMirror', data: {deviceId}})
+}
+
+const buildMenu = () => {
+    return Menu.buildFromTemplate(
+        buildTrayMenuTemplate(TrayDevices.getDevices(), {
+            showMain: showApp,
+            restart: restartApp,
+            quit: quitApp,
+            mirror: mirrorDevice,
+        }),
+    )
+}
+
+// Rebuild on every device list change: Electron keeps a static snapshot of the menu,
+// and Linux (StatusNotifierItem) can only be served through setContextMenu.
+const refresh = () => {
+    if (!tray) {
+        return
+    }
+    trayMenu = buildMenu()
+    tray.setContextMenu(trayMenu)
 }
 
 const ready = () => {
@@ -53,47 +85,24 @@ const ready = () => {
         return
     }
     tray = new Tray(image)
-
     tray.setToolTip(AppConfig.title)
 
     if (isWin) {
+        // Windows: left click used to show the main window, now it opens the phone list
         tray.on('click', () => {
-            showApp()
+            if (trayMenu) {
+                tray?.popUpContextMenu(trayMenu)
+            }
         })
     }
 
-    const contextMenu = Menu.buildFromTemplate([
-        {
-            label: t('tray.showMain'),
-            click: () => {
-                showApp()
-            },
-        },
-        {
-            label: t('tray.restart'),
-            click: () => {
-                app.relaunch()
-                quitApp()
-            },
-        },
-        {
-            label: t('menu.quit'),
-            click: () => {
-                quitApp()
-            },
-        },
-    ])
-
-    tray.setContextMenu(contextMenu)
-}
-
-const show = () => {
-    if (tray) {
-        tray.destroy()
-        tray = null
-    }
+    refresh()
+    TrayDevices.onChange(() => {
+        refresh()
+    })
 }
 
 export const ConfigTray = {
     ready,
+    refresh,
 }
