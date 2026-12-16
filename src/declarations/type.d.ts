@@ -545,6 +545,7 @@ type DefsMapi = {
         stop: () => Promise<void>
         getPort: () => Promise<number>
         getAddress: () => Promise<string>
+        getToken: () => Promise<string>
         shortcutsSync: () => Promise<boolean>
     }
     power: {

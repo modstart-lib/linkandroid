@@ -174,13 +174,14 @@ const isAdbDeviceReady = (record: DeviceRecord) => {
 const connectWebSocket = async () => {
     try {
         const wsAddress = await $mapi.serve.getAddress()
+        const token = await $mapi.serve.getToken()
 
         if (ws && ws.readyState === WebSocket.OPEN) {
             return
         }
 
         // 添加查询参数标识为 Render 客户端
-        const wsUrl = `${wsAddress}/server?type=Render`
+        const wsUrl = `${wsAddress}/server?type=Render&token=${encodeURIComponent(token)}`
         ws = new WebSocket(wsUrl)
 
         ws.onopen = () => {
@@ -416,6 +417,7 @@ const doStartDeviceManage = async (deviceId: string) => {
         }
 
         const wsAddress = await $mapi.serve.getAddress()
+        const token = await $mapi.serve.getToken()
 
         const wsUrl = `${wsAddress}/server?type=DeviceManage&deviceId=${deviceId}`
         const controller = await $mapi.scrcpy.spawnShell(
@@ -434,6 +436,9 @@ const doStartDeviceManage = async (deviceId: string) => {
                 '--linkandroid-skip-taskbar',
             ],
             {
+                env: {
+                    LINKANDROID_WS_TOKEN: token,
+                },
                 stdout: (data: string) => {
                     window.$mapi.log.info('Render.DeviceManage.stdout', {deviceId, data})
                 },
@@ -1000,6 +1005,9 @@ export const deviceStore = defineStore('device', {
                 const controller = await $mapi.scrcpy.mirror(device.id, {
                     title: device.name as string,
                     args,
+                    env: {
+                        LINKANDROID_WS_TOKEN: await $mapi.serve.getToken(),
+                    },
                     maxLogLines: MAX_MIRROR_LOG_LINES,
                     // scrcpy 5.0: 0=正常结束 / 1=启动失败 / 2=运行中设备掉线，
                     // 不能沿用 Windows 下把 1 也当成功的默认规则

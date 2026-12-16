@@ -1,4 +1,4 @@
-import {randomBytes} from 'node:crypto'
+import {randomBytes, timingSafeEqual} from 'node:crypto'
 import {ipcMain} from 'electron'
 import {WebSocket, WebSocketServer} from 'ws'
 import {t} from '../../config/lang'
@@ -10,8 +10,12 @@ import type {ShortcutRunner} from './shortcuts'
 // 生成 8 位十六进制随机 id（协议要求）
 const genId = () => randomBytes(4).toString('hex')
 
+const WS_BIND_HOST = '127.0.0.1'
+const ALLOWED_CLIENT_TYPES = ['Render', 'DeviceManage', 'DeviceMirror']
+
 let wss: WebSocketServer | null = null
 let wsPort: number = 10667
+let wsToken = ''
 const clients: Map<string, Set<WebSocket>> = new Map()
 const deviceStates: Map<string, any> = new Map()
 // 每个设备的随动状态
@@ -52,6 +56,76 @@ const getPanelConfig = (deviceId: string) => {
     }
 }
 
+const safeEqual = (a: string, b: string): boolean => {
+    const bufferA = Buffer.from(a || '', 'utf8')
+    const bufferB = Buffer.from(b || '', 'utf8')
+    if (!bufferA.length || bufferA.length !== bufferB.length) {
+        return false
+    }
+    return timingSafeEqual(bufferA, bufferB)
+}
+
+const isAllowedHost = (req: any): boolean => {
+    const host = String(req?.headers?.host || '')
+        .trim()
+        .toLowerCase()
+    if (!host) {
+        return false
+    }
+    const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]
+    return ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+}
+
+const isAllowedOrigin = (origin: any): boolean => {
+    if (!origin) {
+        return true
+    }
+    const value = String(origin).trim()
+    if (!value || value === 'null' || value.startsWith('file://')) {
+        return true
+    }
+    try {
+        const parsed = new URL(value)
+        if (!['http:', 'https:'].includes(parsed.protocol)) {
+            return false
+        }
+        return ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+    } catch {
+        return false
+    }
+}
+
+const extractRequestToken = (req: any, url: URL): string => {
+    const queryToken = url.searchParams.get('token') || ''
+    if (queryToken) {
+        return queryToken
+    }
+    const authorization = String(req?.headers?.authorization || '')
+    const matched = authorization.match(/^Bearer\s+(.+)$/i)
+    return matched ? matched[1].trim() : ''
+}
+
+const verifyClient = (info: any, callback: (result: boolean, code?: number, message?: string) => void) => {
+    const req = info?.req
+    if (!isAllowedHost(req) || !isAllowedOrigin(req?.headers?.origin)) {
+        callback(false, 403, 'Forbidden')
+        return
+    }
+    let url: URL
+    try {
+        url = new URL(req?.url || '', `ws://${WS_BIND_HOST}:${wsPort}`)
+    } catch {
+        callback(false, 400, 'Bad Request')
+        return
+    }
+    const token = extractRequestToken(req, url)
+    if (!wsToken || !safeEqual(token, wsToken)) {
+        callback(false, 401, 'Unauthorized')
+        return
+    }
+    callback(true)
+}
+
 const start = async (): Promise<number> => {
     if (wss) {
         Log.info('WebSocket server already running on port ' + wsPort)
@@ -59,13 +133,23 @@ const start = async (): Promise<number> => {
     }
 
     try {
+        wsToken = randomBytes(32).toString('hex')
         wsPort = await Apps.availablePort(10667, 'websocket-server', 60)
-        wss = new WebSocketServer({port: wsPort})
+        wss = new WebSocketServer({
+            host: WS_BIND_HOST,
+            port: wsPort,
+            verifyClient: verifyClient as any,
+        })
 
         wss.on('connection', (ws: WebSocket, req) => {
-            const url = new URL(req.url || '', `ws://localhost:${wsPort}`)
+            const url = new URL(req.url || '', `ws://${WS_BIND_HOST}:${wsPort}`)
             const clientType = url.searchParams.get('type') || 'Unknown'
             const deviceId = url.searchParams.get('deviceId') || ''
+            if (!ALLOWED_CLIENT_TYPES.includes(clientType)) {
+                Log.error(`WebSocket client rejected: invalid type=${clientType}`)
+                ws.close(1008, 'Invalid client type')
+                return
+            }
 
             // 存储客户端信息到ws对象上，用于随动功能
             ;(ws as any)._clientType = clientType
@@ -553,7 +637,11 @@ const getPort = (): number => {
 }
 
 const getAddress = (): string => {
-    return `ws://localhost:${wsPort}`
+    return `ws://${WS_BIND_HOST}:${wsPort}`
+}
+
+const getToken = (): string => {
+    return wsToken
 }
 
 ipcMain.handle('serve:start', async () => {
@@ -572,6 +660,10 @@ ipcMain.handle('serve:getAddress', async () => {
     return getAddress()
 })
 
+ipcMain.handle('serve:getToken', async () => {
+    return getToken()
+})
+
 // 快捷键配置改动后，把最新配置推给已打开的投屏窗口
 ipcMain.handle('serve:shortcutsSync', async () => {
     await sendShortcuts()
@@ -583,5 +675,6 @@ export default {
     stop,
     getPort,
     getAddress,
+    getToken,
     broadcast,
 }

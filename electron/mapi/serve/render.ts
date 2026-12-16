@@ -16,6 +16,10 @@ const getAddress = async (): Promise<string> => {
     return await ipcRenderer.invoke('serve:getAddress')
 }
 
+const getToken = async (): Promise<string> => {
+    return await ipcRenderer.invoke('serve:getToken')
+}
+
 const shortcutsSync = async (): Promise<boolean> => {
     return await ipcRenderer.invoke('serve:shortcutsSync')
 }
@@ -25,5 +29,6 @@ export default {
     stop,
     getPort,
     getAddress,
+    getToken,
     shortcutsSync,
 }
