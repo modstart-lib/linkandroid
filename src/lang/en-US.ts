@@ -667,6 +667,7 @@ const messages: Messages = {
     'panel.followOff': '□Follow',
     'panel.followOn': '✓Follow',
     'panel.home': 'Home',
+    'panel.mute': 'Mute',
     'panel.recent': 'Recent Tasks',
     'panel.rotate': 'Rotate',
     'panel.screenPower': 'Screen On/Off',

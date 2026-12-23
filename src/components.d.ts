@@ -64,6 +64,7 @@ declare module 'vue' {
     ILucideFolderCog: typeof import('~icons/lucide/folder-cog')['default']
     ILucideFolderOpen: typeof import('~icons/lucide/folder-open')['default']
     ILucideHardDrive: typeof import('~icons/lucide/hard-drive')['default']
+    ILucideHeadset: typeof import('~icons/lucide/headset')['default']
     ILucideHistory: typeof import('~icons/lucide/history')['default']
     ILucideHouse: typeof import('~icons/lucide/house')['default']
     ILucideImage: typeof import('~icons/lucide/image')['default']

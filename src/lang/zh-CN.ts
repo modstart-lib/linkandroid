@@ -657,6 +657,7 @@ const messages: Messages = {
     'panel.followOff': '□随动',
     'panel.followOn': '✓随动',
     'panel.home': '主页',
+    'panel.mute': '静音',
     'panel.recent': '多任务',
     'panel.rotate': '旋转',
     'panel.screenPower': '亮屏/息屏',

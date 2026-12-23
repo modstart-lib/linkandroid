@@ -37,6 +37,7 @@ const panelButtonLabels: Record<string, string> = {
     recent: 'panel.recent',
     volume_up: 'panel.volumeUp',
     volume_down: 'panel.volumeDown',
+    mute: 'panel.mute',
     screenshot: 'panel.screenshot',
     rotate: 'panel.rotate',
     screen_power: 'panel.screenPower',

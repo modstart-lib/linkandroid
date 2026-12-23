@@ -68,6 +68,7 @@ const panelButtonOptions = [
     {value: 'recent', label: 'panel.recent'},
     {value: 'volume_up', label: 'panel.volumeUp'},
     {value: 'volume_down', label: 'panel.volumeDown'},
+    {value: 'mute', label: 'panel.mute'},
     {value: 'screenshot', label: 'panel.screenshot'},
     {value: 'rotate', label: 'panel.rotate'},
     {value: 'screen_power', label: 'panel.screenPower'},

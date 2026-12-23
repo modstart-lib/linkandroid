@@ -301,6 +301,10 @@ const handlePanelButtonClick = async (deviceId: string, buttonId: string) => {
             args = ['shell', 'input', 'keyevent', 'KEYCODE_VOLUME_DOWN']
             await $mapi.adb.spawnShell(args, {}, deviceId)
             break
+        case 'mute':
+            args = ['shell', 'input', 'keyevent', 'KEYCODE_VOLUME_MUTE']
+            await $mapi.adb.spawnShell(args, {}, deviceId)
+            break
         case 'screenshot':
             args = ['shell', 'input', 'keyevent', 'KEYCODE_SYSRQ']
             await $mapi.adb.spawnShell(args, {}, deviceId)

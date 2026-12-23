@@ -41,6 +41,7 @@ const getPanelConfig = (deviceId: string) => {
                 {id: 'recent', icon: 'task', title: t('panel.recent')},
                 {id: 'volume_up', icon: 'v-plus', title: t('panel.volumeUp')},
                 {id: 'volume_down', icon: 'v-minus', title: t('panel.volumeDown')},
+                {id: 'mute', icon: 'mute', title: t('panel.mute')},
                 {id: 'screenshot', icon: 'screenshot', title: t('panel.screenshot')},
                 {id: 'rotate', icon: 'rotate', title: t('panel.rotate')},
                 {
@@ -463,7 +464,16 @@ const isDeviceEvent = (eventType: string): boolean => {
 
 // 判断面板按钮是否支持随动
 const isPanelButtonFollowable = (buttonId: string): boolean => {
-    const followableButtons = ['home', 'back', 'recent', 'volume_up', 'volume_down', 'screenshot', 'screen_power']
+    const followableButtons = [
+        'home',
+        'back',
+        'recent',
+        'volume_up',
+        'volume_down',
+        'mute',
+        'screenshot',
+        'screen_power',
+    ]
     return followableButtons.includes(buttonId)
 }
 
@@ -475,6 +485,7 @@ const panelButtonToKeyCode = (buttonId: string): number | null => {
         recent: 187, // KEYCODE_APP_SWITCH
         volume_up: 24, // KEYCODE_VOLUME_UP
         volume_down: 25, // KEYCODE_VOLUME_DOWN
+        mute: 164, // KEYCODE_VOLUME_MUTE
         screenshot: 120, // KEYCODE_SYSRQ
         screen_power: 26, // KEYCODE_POWER
     }
