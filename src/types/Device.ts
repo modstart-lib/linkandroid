@@ -32,6 +32,11 @@ export type DeviceSetting = {
     panelShow?: string
     powerSaveBlock?: string
     windowBorderless?: string
+    keyboardMode?: string
+    windowWidth?: string
+    windowHeight?: string
+    windowX?: string
+    windowY?: string
     appPackage?: string
     appDisplaySize?: string
     appDisplayDpi?: string

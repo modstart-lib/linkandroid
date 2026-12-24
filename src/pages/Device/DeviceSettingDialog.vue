@@ -8,6 +8,7 @@ import {DeviceRecord, EnumDeviceType} from '../../types/Device'
 import {Dialog} from '../../lib/dialog'
 import {mapError} from '../../lib/error'
 import {parseIPPort} from '../../lib/linkandroid'
+import {hasInvalidWindowSetting} from '../../lib/mirrorArgs'
 
 const deviceStore = useDeviceStore()
 const visible = ref(false)
@@ -24,9 +25,22 @@ const formData = ref({
     panelShow: '',
     powerSaveBlock: '',
     windowBorderless: '',
+    keyboardMode: '',
+    windowWidth: '',
+    windowHeight: '',
+    windowX: '',
+    windowY: '',
     host: '',
     port: '',
 })
+
+const keyboardModeOptions = computed(() => [
+    {label: t('device.keyboardModeDefault'), value: ''},
+    {label: t('device.keyboardModeSdk'), value: 'sdk'},
+    {label: t('device.keyboardModeUhid'), value: 'uhid'},
+    {label: t('device.keyboardModeAoa'), value: 'aoa'},
+    {label: t('device.keyboardModeDisabled'), value: 'disabled'},
+])
 
 const bitratePresets = ['2M', '4M', '6M', '8M', '10M', '12M', '16M', '20M', '40M', '50M']
 const fpsPresets = ['30', '60', '90', '120', '144', '240']
@@ -80,6 +94,11 @@ const show = (record: DeviceRecord) => {
     formData.value.panelShow = record.setting?.panelShow || ''
     formData.value.powerSaveBlock = record.setting?.powerSaveBlock || ''
     formData.value.windowBorderless = record.setting?.windowBorderless || ''
+    formData.value.keyboardMode = record.setting?.keyboardMode || ''
+    formData.value.windowWidth = record.setting?.windowWidth || ''
+    formData.value.windowHeight = record.setting?.windowHeight || ''
+    formData.value.windowX = record.setting?.windowX || ''
+    formData.value.windowY = record.setting?.windowY || ''
     formData.value.port = record.type === EnumDeviceType.WIFI ? String(parseIPPort(record.id).port) : ''
     formData.value.host = record.type === EnumDeviceType.WIFI ? parseIPPort(record.id).ip : ''
     visible.value = true
@@ -100,6 +119,10 @@ const doSubmit = async () => {
             return
         }
     }
+    if (hasInvalidWindowSetting(formData.value)) {
+        Dialog.tipError(t('device.windowInvalid'))
+        return
+    }
     Dialog.loadingOn(t('device.connecting'))
     try {
         await deviceStore.updateSetting(device.value.id, {
@@ -115,6 +138,11 @@ const doSubmit = async () => {
             panelShow: formData.value.panelShow,
             powerSaveBlock: formData.value.powerSaveBlock,
             windowBorderless: formData.value.windowBorderless,
+            keyboardMode: formData.value.keyboardMode,
+            windowWidth: formData.value.windowWidth,
+            windowHeight: formData.value.windowHeight,
+            windowX: formData.value.windowX,
+            windowY: formData.value.windowY,
         })
         if (device.value.type === EnumDeviceType.WIFI) {
             await deviceStore.updateNetworkPort(
@@ -170,7 +198,7 @@ defineExpose({
             </a-button>
         </template>
         <div v-if="visible" class="-mx-5 -my-6">
-            <div class="p-5">
+            <div class="p-5" style="max-height: calc(100vh - 15rem); overflow-y: auto">
                 <div>
                     <div class="font-bold text-xl mb-3">
                         {{ $t('device.title') }}
@@ -248,6 +276,72 @@ defineExpose({
                         <div class="flex-grow">{{ $t('device.windowBorderless') }}</div>
                         <div class="">
                             <SettingItemYesNoDefault v-model="formData.windowBorderless" />
+                        </div>
+                    </div>
+                    <div class="flex mb-3">
+                        <div class="flex-grow">
+                            <div>{{ $t('device.keyboardMode') }}</div>
+                            <div class="text-gray-400 text-xs">{{ $t('device.keyboardModeHint') }}</div>
+                        </div>
+                        <div class="">
+                            <a-select
+                                v-model="formData.keyboardMode"
+                                style="width: 16rem"
+                                size="small"
+                                :options="keyboardModeOptions"
+                            />
+                        </div>
+                    </div>
+                    <div class="flex mb-3">
+                        <div class="flex-grow">
+                            <div>{{ $t('device.windowSize') }}</div>
+                            <div class="text-gray-400 text-xs">{{ $t('device.windowSizeHint') }}</div>
+                        </div>
+                        <div class="flex gap-2" style="width: 16rem">
+                            <a-input
+                                v-model="formData.windowWidth"
+                                size="small"
+                                class="flex-1 min-w-0"
+                                :placeholder="$t('device.windowAutoPlaceholder')"
+                                :aria-label="$t('device.windowWidthLabel')"
+                            >
+                                <template #prefix>{{ $t('device.windowWidthShort') }}</template>
+                            </a-input>
+                            <a-input
+                                v-model="formData.windowHeight"
+                                size="small"
+                                class="flex-1 min-w-0"
+                                :placeholder="$t('device.windowAutoPlaceholder')"
+                                :aria-label="$t('device.windowHeightLabel')"
+                            >
+                                <template #prefix>{{ $t('device.windowHeightShort') }}</template>
+                            </a-input>
+                        </div>
+                    </div>
+                    <div class="flex mb-3">
+                        <div class="flex-grow">
+                            <div>{{ $t('device.windowPosition') }}</div>
+                            <div class="text-gray-400 text-xs">{{ $t('device.windowPositionHint') }}</div>
+                        </div>
+                        <div class="flex gap-2" style="width: 16rem">
+                            <a-input
+                                v-model="formData.windowX"
+                                size="small"
+                                class="flex-1 min-w-0"
+                                :placeholder="$t('device.windowAutoPlaceholder')"
+                                :aria-label="$t('device.windowXLabel')"
+                            >
+                                <template #prefix>X</template>
+                            </a-input>
+                            <a-input
+                                v-model="formData.windowY"
+                                size="small"
+                                class="flex-1 min-w-0"
+                                :placeholder="$t('device.windowAutoPlaceholder')"
+                                :aria-label="$t('device.windowYLabel')"
+                            >
+                                <template #prefix>Y</template>
+                            </a-input>
                         </div>
                     </div>
                     <div class="flex mb-3">

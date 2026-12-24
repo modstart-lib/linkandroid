@@ -5,6 +5,7 @@ import {t} from '../../lang'
 import {Dialog} from '../../lib/dialog'
 import {mapError} from '../../lib/error'
 import {isIPWithPort, parseIPPort} from '../../lib/linkandroid'
+import {buildWindowAndKeyboardArgs} from '../../lib/mirrorArgs'
 import {ShellUtil} from '../../lib/util'
 
 import {
@@ -48,6 +49,11 @@ const getEmptySetting = () => {
             panelShow: '',
             powerSaveBlock: '',
             windowBorderless: '',
+            keyboardMode: '',
+            windowWidth: '',
+            windowHeight: '',
+            windowX: '',
+            windowY: '',
         }),
     )
 }
@@ -1101,6 +1107,11 @@ export const deviceStore = defineStore('device', {
                 maxFps: await this.settingGet(device, 'maxFps', '60'),
                 panelShow: await this.settingGet(device, 'panelShow', 'no'),
                 windowBorderless: await this.settingGet(device, 'windowBorderless', 'no'),
+                keyboardMode: await this.settingGet(device, 'keyboardMode', ''),
+                windowWidth: await this.settingGet(device, 'windowWidth', ''),
+                windowHeight: await this.settingGet(device, 'windowHeight', ''),
+                windowX: await this.settingGet(device, 'windowX', ''),
+                windowY: await this.settingGet(device, 'windowY', ''),
             }
 
             // 自定义参数：全局参数在前，单机参数在后（后者可覆盖前者，scrcpy 后值优先）
@@ -1146,6 +1157,9 @@ export const deviceStore = defineStore('device', {
                 args.push(`--start-app=+${option.appPackage}`)
                 // 输入法显示在投屏窗口，而不是手机主屏
                 args.push('--display-ime-policy=local')
+            } else {
+                // 键盘模式与固定窗口只作用于手机主投屏，自定义参数仍在其后以便覆盖
+                args.push(...buildWindowAndKeyboardArgs(setting))
             }
 
             if (customArgs.length) {
