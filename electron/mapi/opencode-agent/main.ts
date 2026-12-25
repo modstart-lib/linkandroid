@@ -3,6 +3,7 @@
  * The worker owns the SDK host; this module only handles lifecycle and IPC.
  */
 import {ipcMain, utilityProcess, type UtilityProcess} from 'electron'
+import {handleAgentFetchMessage, abortAgentFetches} from './fetch'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -163,6 +164,14 @@ const ensureWorker = () => {
         env: {...process.env, ...env},
     })
     child.on('message', (message: any) => {
+        if (message?.__agentFetch) {
+            handleAgentFetchMessage(message, (reply) => {
+                try {
+                    child.postMessage(reply)
+                } catch {}
+            })
+            return
+        }
         if (message?.progress) {
             const progressItem = pending.get(message.id)
             if (progressItem?.sender) {
@@ -186,6 +195,7 @@ const ensureWorker = () => {
     child.on('exit', (code) => {
         Log.info('OpenCodeAgent.WorkerExit', {code})
         if (worker === child) worker = null
+        abortAgentFetches()
         rejectPending(`OpenCode agent worker exited (${code})`)
     })
     child.stdout?.on('data', (data) => Log.info('OpenCodeAgent.Stdout', String(data).trim()))
@@ -317,6 +327,7 @@ export const OpenCodeAgent = {
     destroy() {
         if (idleTimer) clearTimeout(idleTimer)
         idleTimer = null
+        abortAgentFetches()
         rejectPending('OpenCode agent destroyed')
         if (worker) {
             worker.kill()

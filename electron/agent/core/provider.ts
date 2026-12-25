@@ -1,6 +1,7 @@
 /** Model injection shared by every agent profile. */
 import {t} from '../../lib/i18n'
 import type {AgentProvider} from './types'
+import {providerCompatibility} from './provider-compat'
 
 export const PROVIDER_ID = 'linkandroid'
 export const MODEL_ID = 'fake'
@@ -27,6 +28,7 @@ export const resolveBaseUrl = (provider: AgentProvider) => {
     return url
 }
 
+/** Mistral rejects OpenAI-only fields (`max_completion_tokens`, `stream_options`). */
 export const createProviderPlugin = async (provider: AgentProvider) => {
     const {Plugin, Provider, Model} = await loadSdk()
     const modelId = provider.modelId || MODEL_ID
@@ -34,6 +36,7 @@ export const createProviderPlugin = async (provider: AgentProvider) => {
     if (!baseURL) {
         throw new Error(t('agent.modelHostEmpty'))
     }
+    const compatibility = providerCompatibility(baseURL)
     return Plugin.define({
         id: 'linkandroid-provider',
         async setup(ctx: any) {
@@ -44,6 +47,7 @@ export const createProviderPlugin = async (provider: AgentProvider) => {
                         name: 'LinkAndroid',
                         activation: 'enabled',
                         package: '@opencode/ai/providers/openai-compatible',
+                        ...(compatibility ? {compatibility} : {}),
                         settings: {baseURL, apiKey: provider.apiKey, timeout: 120000},
                         request: {
                             settings: {},

@@ -4,6 +4,7 @@
  */
 import {randomBytes} from 'node:crypto'
 import {t} from '../../lib/i18n'
+import {fetchViaMain} from './fetch'
 import {createProviderPlugin, loadSdk, MODEL_ID, PROVIDER_ID} from './provider'
 import {
     agentDbPath,
@@ -26,6 +27,7 @@ export const createAgentHost = async (dataRoot: string, plugins: any[] = []) => 
         database: {path: agentDbPath(dataRoot)},
         models: {fetch: false, snapshot: false},
         fs: {filewatcher: false},
+        fetch: fetchViaMain,
     })
 }
 
